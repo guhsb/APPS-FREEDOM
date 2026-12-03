@@ -39,7 +39,8 @@ class Api(private val email: String, private val senha: String, cookieInicial: S
     private fun abrir(caminho: String): HttpURLConnection {
         val c = URL(BASE + caminho).openConnection() as HttpURLConnection
         c.connectTimeout = 15000
-        c.readTimeout = 25000
+        // Impressão, Separação e Inadimplência: o site leva 20–40 s para montar; as outras respostas são rápidas
+        c.readTimeout = if (caminho.contains("/printing/") || caminho.contains("/separation/") || caminho.contains("/finance/delinquency")) 120_000 else 25000
         c.setRequestProperty("Accept", "application/json")
         if (cookie.isNotEmpty()) c.setRequestProperty("Cookie", cookie)
         return c

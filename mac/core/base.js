@@ -111,7 +111,7 @@ class Api {
     const h = { 'Accept': accept, 'User-Agent': AGENTE };
     if (this.cookie) h['Cookie'] = this.cookie;
     if (corpo != null && tipo) h['Content-Type'] = tipo;
-    const r = await fetch(url, { method: metodo, headers: h, body: corpo == null ? undefined : corpo, redirect: 'manual', signal: AbortSignal.timeout(25000) });
+    const r = await fetch(url, { method: metodo, headers: h, body: corpo == null ? undefined : corpo, redirect: 'manual', signal: AbortSignal.timeout(/\/(printing|separation)\/|\/finance\/delinquency/.test(url) ? 120000 : 25000) });   // Impressão/Separação/Inadimplência demoram no site
     return r;
   }
 

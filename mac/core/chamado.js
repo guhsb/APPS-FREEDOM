@@ -18,6 +18,8 @@ const ESCRITAS = [
   ['POST', /^\/logistics\/standby\/selections$/], ['PUT', /^\/logistics\/standby\/selections\/\d+$/], ['DELETE', /^\/logistics\/standby\/selections\/\d+$/],
   ['POST', /^\/logistics\/report\/snapshots$/],
   ['POST', /^\/logistics\/printing\/(prepare|groups|blocks|releases)$/], ['DELETE', /^\/logistics\/printing\/(blocks|groups|releases)\/[^/]+$/],   // Logística › Impressão
+  ['POST', /^\/separation\/workers\/login$/], ['POST', /^\/separation\/runs$/], ['POST', /^\/separation\/runs\/\d+\/transition$/],   // Separação › Tela do separador
+  ['POST', /^\/separation\/runs\/\d+\/admin-close$/], ['POST', /^\/separation\/suggestions\/[^/]+\/block$/], ['POST', /^\/separation\/workers$/], ['DELETE', /^\/separation\/workers\/[^/]+$/],   // Separação › Painel de gestão
   ['PUT', /^\/separation\/managers\/\d+$/], ['DELETE', /^\/separation\/managers\/\d+$/],   // Admin › Separação: quem abre o painel de gestão
   ['POST', /^\/logistics\/report\/products$/], ['PUT', /^\/logistics\/report\/products\/\d+$/], ['DELETE', /^\/logistics\/report\/products\/\d+$/],
   ['POST', /^\/logistics\/billing\/report\/exclusions\/(orders|customers|order-types)$/], ['DELETE', /^\/logistics\/billing\/report\/exclusions\/(orders|customers|order-types)\/[^/]+$/],

@@ -199,8 +199,10 @@ namespace Freedom
         {
             var r = (HttpWebRequest)WebRequest.Create(url);
             r.Method = metodo;
-            r.Timeout = 25000;
-            r.ReadWriteTimeout = 25000;
+            // Impressão, Separação e Inadimplência: o site leva 20–40 s para montar; as outras respostas são rápidas
+            int lim = (url.Contains("/printing/") || url.Contains("/separation/") || url.Contains("/finance/delinquency")) ? 120000 : 25000;
+            r.Timeout = lim;
+            r.ReadWriteTimeout = lim;
             r.Accept = "application/json";
             r.UserAgent = "Freedom-Windows/" + Versao;
             r.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;

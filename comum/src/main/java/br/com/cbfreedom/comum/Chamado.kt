@@ -80,6 +80,13 @@ object Chamado {
         "POST" to Regex("^/logistics/report/snapshots$"),
         "POST" to Regex("^/logistics/printing/(prepare|groups|blocks|releases)$"),   // Logística › Impressão
         "DELETE" to Regex("^/logistics/printing/(blocks|groups|releases)/[^/]+$"),
+        "POST" to Regex("^/separation/workers/login$"),   // Separação › Tela do separador
+        "POST" to Regex("^/separation/runs$"),
+        "POST" to Regex("^/separation/runs/\\d+/transition$"),
+        "POST" to Regex("^/separation/runs/\\d+/admin-close$"),   // Separação › Painel de gestão
+        "POST" to Regex("^/separation/suggestions/[^/]+/block$"),
+        "POST" to Regex("^/separation/workers$"),
+        "DELETE" to Regex("^/separation/workers/[^/]+$"),
         "PUT" to Regex("^/separation/managers/\\d+$"),   // Admin › Separação: quem abre o painel de gestão
         "DELETE" to Regex("^/separation/managers/\\d+$"),
         "POST" to Regex("^/logistics/report/products$"),

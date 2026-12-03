@@ -1322,5 +1322,5 @@ var LG = (function () {
     if (aba === 'conf') carregarConf();
     if (aba === 'imp') carregarImp(true);
   }
-  return { ped: telaPed, pend: telaPend, vp: telaVp, cons: telaCons, sb: telaSb, rel: telaRel, fat: telaFat, conf: telaConf, imp: telaImp, recarregar: recarregar, S: S, pngDia: pngDia };
+  return { ped: telaPed, pend: telaPend, vp: telaVp, cons: telaCons, sb: telaSb, rel: telaRel, fat: telaFat, conf: telaConf, imp: telaImp, folhas: folhas, recarregar: recarregar, S: S, pngDia: pngDia };
 })();

@@ -12,18 +12,20 @@
 </head><body class="dash">
 <div class="topo">
   <button class="bt voltar" id="btVoltar" aria-label="Voltar"></button>
-  <div class="tt"><h1>Separação de Pedidos</h1><div class="st" id="sub">Painel de gestão</div></div>
+  <div class="tt"><h1>Separação de Pedidos</h1><div class="st" id="sub">Separação</div></div>
   <button class="bt" id="btAt" aria-label="Atualizar"></button>
 </div>
 <div id="aviso"></div>
 <div id="c"><div class="carregando"><i></i>Carregando a separação…</div></div>
 <script src="base.js"></script>
 <script src="dash.js"></script>
+<script src="logo-dados.js"></script>
+<script src="logistica.js"></script>
 <script>
-/* Separação de Pedidos (módulo novo do site): o Painel de gestão, só para consultar.
-   A tela do separador (crachá, iniciar/pausar/concluir) continua no terminal do estoque, no site. */
-var X = Dash, S = { per: X.lembrar('sep_per') || '7', de: '', ate: '', busca: '', st: '', ab: {}, hist: {}, n: 30 }, carregandoAgora = false;
-var ST = { separando: ['Em separação', 'az'], parado: ['Parado', 'ro'], conferencia: ['Foi para conferência', 'vd'] };
+/* Separação de Pedidos (módulo novo do site): o Painel de gestão, igual ao site — finalizar (concluir/cancelar) separação parada,
+   travar item que está parando vários pedidos e cadastrar separadores. A tela do separador (crachá) continua no terminal do estoque. */
+var X = Dash, S = { aba: X.lembrar('sep_aba') || 'sep', obs: {}, per: X.lembrar('sep_per') || 'hoje', de: '', ate: '', busca: '', st: '', ab: {}, hist: {}, n: 30 }, carregandoAgora = false;
+var ST = { separando: ['Em separação', 'az'], parado: ['Parado', 'ro'], conferencia: ['Foi para conferência', 'vd'], cancelado: ['Cancelada', ''] };
 function n(v) { return F.n(v); }
 function periodo() {
   var h = X.hoje(), d = X.de(h), dia = 864e5;
@@ -46,11 +48,18 @@ function lista(a) { return Array.isArray(a) ? a : []; }
 function minutos(m) { m = n(m); if (!m) return '—'; if (m < 60) return Math.round(m) + ' min'; return Math.floor(m / 60) + 'h ' + Math.round(m % 60) + 'min'; }
 function dur(r) { if (r.active_minutes != null) return n(r.active_minutes); if (r.started_at && r.ended_at) return (new Date(r.ended_at) - new Date(r.started_at)) / 60000; return 0; }
 function desenhar() {
-  var p = periodo(), h = '';
+  // o Painel de gestão só aparece para quem o site libera (responsáveis marcados no Admin › Separação)
+  if (S.gestor !== true) S.aba = 'sep';
+  var topo = S.gestor === true ? '<div class="seg"><b data-aba2="sep"' + (S.aba !== 'gestao' ? ' class="on"' : '') + '>Tela do separador</b><b data-aba2="gestao"' + (S.aba === 'gestao' ? ' class="on"' : '') + '>Painel de gestão</b></div>' : '';
+  if (S.aba !== 'gestao') { document.getElementById('sub').textContent = 'Tela do separador'; var c0 = document.getElementById('c'); c0.innerHTML = topo + telaSeparador(); return; }
+  desenharGestao(topo);
+}
+function desenharGestao(topo) {
+  var p = periodo(), h = topo;
   document.getElementById('sub').textContent = 'Painel de gestão · ' + F.dataBR(p[0]) + (p[0] !== p[1] ? ' a ' + F.dataBR(p[1]) : '');
   h += '<div class="pers">' + [['hoje', 'Hoje'], ['7', '7 dias'], ['30', '30 dias'], ['pers', 'Período']].map(function (x) { return '<b data-per="' + x[0] + '"' + (S.per === x[0] ? ' class="on"' : '') + '>' + x[1] + '</b>'; }).join('') +
     (S.per === 'pers' ? '<input type="date" id="pDe" value="' + p[0] + '"><input type="date" id="pAte" value="' + p[1] + '">' : '') + '</div>';
-  if (!S.d) { document.getElementById('c').innerHTML = h + X.carregando('Carregando a separação…'); return; }
+  if (!S.d) { document.getElementById('c').innerHTML = h + X.carregando('Carregando as separações… o site leva uns 20 segundos'); return; }
   if (S.d.acesso && S.d.acesso.allowed === false) { document.getElementById('c').innerHTML = h + '<div class="vazio">Só os responsáveis marcados abrem o Painel de gestão.<br><small>Quem marca é o Admin › Separação.</small></div>'; return; }
   var runs = S.d.runs, ativos = runs.filter(function (r) { return r.status === 'separando'; }), parados = runs.filter(function (r) { return r.status === 'parado'; }), conf = runs.filter(function (r) { return r.status === 'conferencia'; });
   var peds = conf.reduce(function (x, r) { return x + lista(r.order_numbers).length; }, 0), itens = conf.reduce(function (x, r) { return x + n(r.item_count || r.items_count || r.units); }, 0);
@@ -76,10 +85,125 @@ function desenhar() {
     .sort(function (a, c) { return String(c.started_at || '') < String(a.started_at || '') ? -1 : 1; });
   h += X.card('Separações', sl.length + ' no período', '<div class="fx"><input id="sBusca" placeholder="Pedido, cliente ou separador" value="' + F.esc(S.busca) + '"><select id="sSt">' + X.opcoes(Object.keys(ST).map(function (k) { return [k, ST[k][0]]; }), S.st, 'Todas') + '</select></div>' +
     (sl.length ? sl.slice(0, S.n).map(linhaRun).join('') + (sl.length > S.n ? '<button class="mais" id="sMais">Ver mais (' + (sl.length - S.n) + ')</button>' : '') : '<div class="vazio2">Nenhuma separação' + (S.busca || S.st ? ' com esse filtro' : ' no período') + '.</div>'));
-  h += X.card('Separadores', S.d.workers.length + ' cadastrados', S.d.workers.length ? S.d.workers.map(function (w) { return '<div class="lin"><div class="c"><b>' + F.esc(w.name || w.display_name || '—') + '</b><span>Código ' + F.esc(w.id != null ? w.id : w.code || '') + '</span></div></div>'; }).join('') : '<div class="vazio2">Nenhum separador cadastrado.</div>');
-  h += '<p class="cs" style="margin:4px 2px 14px">A tela do separador (crachá, iniciar, pausar e concluir) fica no terminal do estoque, no site.</p>';
+  if (S.d.sug.length) h += X.card('Itens parando vários pedidos na separação', 'Travar o item impede a impressão dos pedidos com ele até liberar ou desbloquear', S.d.sug.map(function (g) {
+    return '<div class="lin"><div class="c"><b>' + F.esc(g.code) + (g.description ? ' · ' + F.esc(g.description) : '') + '</b><span>' + X.int(g.pauses) + ' separações paradas · ' + X.int(g.orders) + ' pedido(s)</span></div><button class="btn ro mini" data-travar="' + F.esc(g.code) + '">Travar item</button></div>'; }).join(''));
+  h += X.card('Separadores', S.d.workers.length + ' cadastrados', (S.d.workers.length ? S.d.workers.map(function (w) { return '<div class="lin"><div class="c"><b>' + F.esc(w.name || w.display_name || '—') + '</b><span>Código ' + F.esc(w.code || w.id || '') + '</span></div><button class="lnk ro" data-tirarw="' + F.esc(w.id) + '">Remover</button></div>'; }).join('') : '<div class="vazio2">Nenhum separador cadastrado.</div>') +
+    '<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><input id="wNome" placeholder="Nome" style="flex:2;min-width:120px;border:1px solid var(--ln);border-radius:12px;padding:9px 10px;font:inherit;background:var(--sf);color:var(--tx)"><input id="wCod" placeholder="Código / crachá" style="flex:1;min-width:100px;border:1px solid var(--ln);border-radius:12px;padding:9px 10px;font:inherit;background:var(--sf);color:var(--tx)"><button class="btn ro mini" id="wAdd">Adicionar</button></div>');
+  h += '<p class="cs" style="margin:4px 2px 14px">A tela do separador (crachá, iniciar, pausar e concluir) fica no terminal do estoque, no site. Rede e cliente: em Logística › Impressão (não imprimir rede, liberar cliente).</p>';
   var c = document.getElementById('c'); c.innerHTML = h; X.ligarGraficos(c);
 }
+// ================= Tela do separador (o principal: código do separador + pedido → inicia e imprime a folha) =================
+var SEPR = { cod: X.lembrar('sep_cod') || '', w: (function () { try { return JSON.parse(X.lembrar('sep_w') || 'null'); } catch (e) { return null; } })(), peds: '', run: (function () { try { return JSON.parse(X.lembrar('sep_run') || 'null'); } catch (e) { return null; } })(), oc: false, folhas: null, itens: [], pausa: null };
+function guardarSep() { X.lembrar('sep_cod', SEPR.cod || ''); X.lembrar('sep_w', SEPR.w ? JSON.stringify(SEPR.w) : ''); X.lembrar('sep_run', SEPR.run ? JSON.stringify(SEPR.run) : ''); }
+function telaSeparador() {
+  var h = '';
+  if (!SEPR.w) {
+    return '<div class="card" style="text-align:center;padding:22px 16px"><p class="ct" style="font-size:18px">Digite seu código de separador</p><p class="cs">Ou passe o crachá no leitor.</p>' +
+      '<div style="display:flex;gap:8px;max-width:360px;margin:12px auto 0;flex-wrap:wrap"><input id="sCod" inputmode="numeric" autocomplete="off" value="' + F.esc(SEPR.cod) + '" style="flex:1 1 160px;min-width:0;font-size:20px;text-align:center;border:1px solid var(--ln2);border-radius:12px;padding:10px;background:var(--sf);color:var(--tx)"><button class="btn ro" style="flex:1 0 auto" id="sEntrar"' + (SEPR.oc ? ' disabled' : '') + '>' + (SEPR.oc ? 'Entrando…' : 'Entrar') + '</button></div></div>';
+  }
+  h += '<div class="card" style="display:flex;align-items:center;gap:10px;padding:12px 14px"><div style="flex:1"><b>' + F.esc(SEPR.w.name || SEPR.w.display_name || 'Separador') + '</b><div class="cs" style="margin:0">Código ' + F.esc(SEPR.cod) + '</div></div><button class="lnk" id="sSair">Trocar separador</button></div>';
+  var r = SEPR.run;
+  if (!r) {
+    h += '<div class="card"><p class="ct">Qual pedido você vai separar?</p><p class="cs">Digite ou leia o código de barras da folha. Pode colocar vários (separe por espaço).</p>' +
+      '<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><input id="sPed" inputmode="numeric" autocomplete="off" value="' + F.esc(SEPR.peds) + '" placeholder="Nº do pedido" style="flex:1 1 180px;min-width:0;font-size:20px;border:1px solid var(--ln2);border-radius:12px;padding:10px;background:var(--sf);color:var(--tx)"><button class="btn ro" style="flex:1 0 auto" id="sIniciar"' + (SEPR.oc ? ' disabled' : '') + '>' + (SEPR.oc ? 'Iniciando…' : 'Iniciar separação') + '</button></div>' +
+      '<p class="cs" style="margin:8px 0 0">Ao iniciar, a folha de separação abre junto para imprimir.</p></div>';
+  } else {
+    var e = ST[r.status] || [r.status || '', ''];
+    h += '<div class="card"><div style="display:flex;align-items:flex-start;gap:10px"><div style="flex:1"><p class="ct" style="margin:0">Pedido ' + lista(r.order_numbers).map(function (x) { return '#' + F.esc(x); }).join(', ') + '</p><p class="cs" style="margin:2px 0 0">' + F.esc(r.customer || '') + ' · início ' + X.dh(r.started_at || new Date().toISOString()) + '</p>' +
+      '<span class="bdg ' + e[1] + '">' + e[0] + '</span>' + (r.reason_code || r.reason_text ? '<span class="bdg la">' + F.esc([r.reason_code, r.reason_text].filter(Boolean).join(' · ')) + '</span>' : '') + '</div>' +
+      '<button class="btn cl mini" id="sFolha">Folha</button></div>';
+    if (SEPR.pausa) {
+      h += '<div class="hist" style="margin-top:10px"><b>Por que parou?</b><div style="display:flex;gap:8px;margin:8px 0;flex-wrap:wrap"><select id="pTipo" style="border:1px solid var(--ln);border-radius:10px;padding:8px;background:var(--sf);color:var(--tx)">' + X.opcoes([['produto', 'Produto'], ['outro', 'Outro motivo']], SEPR.pausa.tipo) + '</select>' +
+        (SEPR.pausa.tipo === 'produto' ? '<select id="pProd" style="flex:1;min-width:160px;border:1px solid var(--ln);border-radius:10px;padding:8px;background:var(--sf);color:var(--tx)">' + X.opcoes(SEPR.itens.map(function (i) { return [i.code, i.code + ' · ' + i.description]; }), SEPR.pausa.prod, 'Selecione o produto') + '</select>' : '') + '</div>' +
+        '<input id="pTxt" value="' + F.esc(SEPR.pausa.txt || '') + '" placeholder="' + (SEPR.pausa.tipo === 'outro' ? 'Motivo (obrigatório)' : 'Detalhe (opcional)') + '" style="width:100%;box-sizing:border-box;border:1px solid var(--ln);border-radius:10px;padding:8px;background:var(--sf);color:var(--tx)">' +
+        '<div style="display:flex;gap:8px;margin-top:8px"><button class="btn ro mini" data-tr="pausar">Salvar parada</button><button class="btn cl mini" id="pVoltar">Voltar</button></div></div>';
+    } else {
+      h += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px">' + (r.status === 'parado' ? '<button class="btn ro" data-tr="retomar">Retomar</button>' : '<button class="btn ro" data-tr="concluir">Foi para conferência</button><button class="btn cl" id="sPausar">Parar (item faltando…)</button>') +
+        '<button class="btn cl" data-tr="cancelar" style="grid-column:1/-1">Cancelar separação</button></div>';
+    }
+    h += '</div>';
+  }
+  return h;
+}
+function sepEntrar() {
+  var c = (X.val('sCod') || '').trim(); if (!c) return; SEPR.cod = c; SEPR.oc = true; desenhar();
+  X.enviar('POST', '/separation/workers/login', { code: c }).then(function (w) { SEPR.w = w || { name: 'Separador' }; guardarSep(); setTimeout(function () { var p = document.getElementById('sPed'); if (p) p.focus(); }, 50); })
+    .catch(function (e) { F.toast(e.message || 'Código não encontrado'); }).then(function () { SEPR.oc = false; desenhar(); });
+}
+function sepIniciar() {
+  var nums = (X.val('sPed') || '').split(/[^0-9]+/).filter(Boolean); SEPR.peds = X.val('sPed'); if (!nums.length) { F.toast('Digite o número do pedido'); return; }
+  SEPR.oc = true; desenhar();
+  X.enviar('POST', '/separation/runs', { order_numbers: nums, worker_id: SEPR.w.id, worker_code: SEPR.cod, direct: false, direct_status: 'conferencia', reason_type: null, reason_code: null, reason_text: '' }).then(function (j) {
+    var run = j && (j.run || j) || {}; SEPR.run = { id: run.id, order_numbers: lista(run.order_numbers).length ? run.order_numbers : nums, customer: run.customer || '', status: run.status || 'separando', started_at: run.started_at || new Date().toISOString() };
+    SEPR.peds = ''; guardarSep(); F.toast('Separação iniciada'); sepFolha(true);
+  }).catch(function (e) { F.toast(e.message || 'Não consegui iniciar'); }).then(function () { SEPR.oc = false; desenhar(); });
+}
+/** Folha de separação (a mesma da Impressão): abre junto ao iniciar e guarda os itens para o motivo da parada. */
+function sepFolha(imprimir) {
+  var r = SEPR.run; if (!r) return;
+  X.enviar('POST', '/logistics/printing/prepare', { order_numbers: lista(r.order_numbers), join_open_orders: false, excluded_networks: [] }).then(function (j) {
+    var grupos = lista(j && j.groups).filter(function (g) { return g && g.length; }); if (!grupos.length) { F.toast('Não encontrei a folha deste pedido'); return; }
+    SEPR.itens = []; grupos.forEach(function (g) { g.forEach(function (o) { lista(o.items).concat(lista(o.exchanges)).forEach(function (i) { if (!SEPR.itens.some(function (x) { return x.code === i.code; })) SEPR.itens.push(i); }); if (!r.customer) r.customer = o.customer; }); });
+    guardarSep(); desenhar(); abrirFolhas(grupos, imprimir);
+  }).catch(function (e) { F.toast(e.message || 'Não consegui abrir a folha'); });
+}
+function sepTransicao(acao) {
+  var r = SEPR.run; if (!r) return;
+  var corpo = { action: acao, worker_id: SEPR.w.id, worker_code: SEPR.cod, reason_type: null, reason_code: null, reason_text: '' };
+  if (acao === 'pausar') {
+    var tipo = X.val('pTipo') || 'produto', prod = X.val('pProd'), txt = (X.val('pTxt') || '').trim();
+    if (tipo === 'produto' && !prod) { F.toast('Escolha o produto que está faltando'); return; }
+    if (tipo === 'outro' && !txt) { F.toast('Escreva o motivo'); return; }
+    corpo.reason_type = tipo; corpo.reason_code = tipo === 'produto' ? prod : null; corpo.reason_text = txt;
+  }
+  var go = function () {
+    X.enviar('POST', '/separation/runs/' + encodeURIComponent(r.id) + '/transition', corpo).then(function () {
+      if (acao === 'concluir' || acao === 'cancelar') { SEPR.run = null; SEPR.itens = []; F.toast(acao === 'concluir' ? 'Foi para conferência. Pode separar o próximo!' : 'Separação cancelada'); }
+      else { r.status = acao === 'pausar' ? 'parado' : 'separando'; r.reason_code = corpo.reason_code; r.reason_text = corpo.reason_text; SEPR.pausa = null; F.toast(acao === 'pausar' ? 'Parada registrada' : 'Separação retomada'); }
+      guardarSep(); desenhar(); if (S.aba === 'gestao') carregar(true);
+    }).catch(function (e) { F.toast(e.message || 'Não deu certo'); });
+  };
+  if (acao === 'cancelar') { X.modal('Cancelar a separação?', 'Pedido ' + lista(r.order_numbers).join(', '), '', [['cancelar', 'Voltar', 'cl'], ['okSep', 'Cancelar separação', 'ro']]); window.__okSep = function () { X.fechar(); go(); }; }
+  else go();
+}
+/** Mostra as folhas (mesmo modelo da Impressão) com botão de imprimir. */
+function abrirFolhas(grupos, imprimir) {
+  var quando = new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }), ov = document.createElement('div'); ov.id = 'folhas'; ov.className = 'folhasOv';
+  var nf = grupos.reduce(function (x, g) { return x + g.length; }, 0);
+  ov.innerHTML = '<div class="fTopo"><b>' + nf + ' folha' + (nf > 1 ? 's' : '') + ' de separação</b><span style="flex:1"></span><button class="btn cl mini" id="fFechar">Fechar</button><button class="btn ro mini" id="fImprimir">Imprimir</button></div><div class="fPags">' + (window.LG && LG.folhas ? LG.folhas(grupos, quando) : '') + '</div>';
+  var velho = document.getElementById('folhas'); if (velho) velho.remove();
+  document.body.appendChild(ov); document.documentElement.classList.add('comFolhas');
+  var imp = function () { try { if (window.App && App.imprimir) App.imprimir('Separacao'); else window.print(); } catch (e) { window.print(); } };
+  document.getElementById('fFechar').onclick = function () { ov.remove(); document.documentElement.classList.remove('comFolhas'); };
+  document.getElementById('fImprimir').onclick = imp;
+  if (imprimir) setTimeout(imp, 400);
+}
+document.addEventListener('click', function (ev) {
+  var t = ev.target.closest ? ev.target.closest('#sEntrar,#sSair,#sIniciar,#sFolha,#sPausar,#pVoltar,[data-tr],[data-aba2]') : null; if (!t || t.disabled) return;
+  if (t.hasAttribute('data-aba2')) { S.aba = t.getAttribute('data-aba2'); X.lembrar('sep_aba', S.aba); desenhar(); if (S.aba === 'gestao' && !S.d) carregar(); return; }
+  if (t.id === 'sEntrar') sepEntrar();
+  if (t.id === 'sSair') { SEPR.w = null; SEPR.run = null; guardarSep(); desenhar(); setTimeout(function () { var c = document.getElementById('sCod'); if (c) { c.value = ''; c.focus(); } }, 50); }
+  if (t.id === 'sIniciar') sepIniciar();
+  if (t.id === 'sFolha') sepFolha(false);
+  if (t.id === 'sPausar') { SEPR.pausa = { tipo: 'produto' }; if (!SEPR.itens.length) sepFolhaItens(); desenhar(); }
+  if (t.id === 'pVoltar') { SEPR.pausa = null; desenhar(); }
+  if (t.hasAttribute('data-tr')) sepTransicao(t.getAttribute('data-tr'));
+});
+function sepFolhaItens() {   // itens do pedido para escolher o produto da parada (sem abrir a folha)
+  var r = SEPR.run; if (!r) return;
+  X.enviar('POST', '/logistics/printing/prepare', { order_numbers: lista(r.order_numbers), join_open_orders: false, excluded_networks: [] }).then(function (j) {
+    lista(j && j.groups).forEach(function (g) { g.forEach(function (o) { lista(o.items).concat(lista(o.exchanges)).forEach(function (i) { if (!SEPR.itens.some(function (x) { return x.code === i.code; })) SEPR.itens.push(i); }); }); });
+    guardarSep(); X.manter(desenhar);
+  }).catch(function () { });
+}
+document.addEventListener('keydown', function (ev) {
+  if (ev.key !== 'Enter') return;
+  if (ev.target.id === 'sCod') { ev.preventDefault(); sepEntrar(); }
+  if (ev.target.id === 'sPed') { ev.preventDefault(); sepIniciar(); }
+});
+document.addEventListener('change', function (ev) { if (ev.target.id === 'pTipo' && SEPR.pausa) { SEPR.pausa.tipo = ev.target.value; SEPR.pausa.txt = X.val('pTxt'); desenhar(); } if (ev.target.id === 'pProd' && SEPR.pausa) SEPR.pausa.prod = ev.target.value; });
+document.addEventListener('input', function (ev) { if (ev.target.id === 'pTxt' && SEPR.pausa) SEPR.pausa.txt = ev.target.value; if (ev.target.id === 'sPed') SEPR.peds = ev.target.value; });
+
 function linhaRun(r) {
   var e = ST[r.status] || [r.status || '—', ''], ab = S.ab[r.id], hs = S.hist[r.id];
   var h = '<div class="run"><div class="t" data-run="' + F.esc(r.id) + '"><div class="c"><b>' + lista(r.order_numbers).map(function (x) { return '#' + F.esc(x); }).join(', ') + ' · ' + F.esc(r.customer || '') + '</b>' +
@@ -87,6 +211,8 @@ function linhaRun(r) {
     (r.reason_code || r.reason_text ? '<span>Parada: ' + F.esc([r.reason_code, r.reason_text].filter(Boolean).join(' · ')) + '</span>' : '') +
     '<span class="bdg ' + e[1] + '">' + e[0] + '</span>' + (n(r.pause_count) ? '<span class="bdg la">' + n(r.pause_count) + ' parada(s)</span>' : '') + (r.admin_closed ? '<span class="bdg">encerrada pelo gestor</span>' : '') +
     '</div><div class="v" style="text-align:right;font-weight:700;white-space:nowrap">' + minutos(dur(r)) + '</div></div>';
+  if (ab && (r.status === 'separando' || r.status === 'parado')) h += '<div class="hist" style="margin-top:8px"><b>Finalizar pelo gestor</b><textarea id="obs_' + F.esc(r.id) + '" rows="2" maxlength="500" placeholder="Observação (obrigatória)" style="width:100%;box-sizing:border-box;margin:6px 0;border:1px solid var(--ln2);border-radius:10px;padding:8px;font:inherit;background:var(--sf);color:var(--tx)">' + F.esc(S.obs[r.id] || '') + '</textarea>' +
+    '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ro mini" data-fechar="' + F.esc(r.id) + '|concluir">Concluir · foi para conferência</button><button class="btn cl mini" data-fechar="' + F.esc(r.id) + '|cancelar">Cancelar separação</button></div></div>';
   if (ab) h += '<div class="hist">' + (hs === 'c' || hs == null ? 'Carregando o histórico…' : hs === 'e' ? 'Não consegui carregar o histórico.' :
     (lista(hs.events || hs.history || hs).map(function (ev) { return '<div><b>' + F.esc(ev.event_type || ev.action || ev.type || '') + '</b> · ' + X.dh(ev.occurred_at || ev.created_at) + (ev.actor_display_name || ev.actor ? ' · ' + F.esc(ev.actor_display_name || ev.actor) : '') + (ev.reason_text || ev.observation ? '<br>' + F.esc(ev.reason_text || ev.observation) : '') + '</div>'; }).join('') || 'Sem histórico.')) + '</div>';
   return h + '</div>';
@@ -101,7 +227,32 @@ document.addEventListener('click', function (ev) {
   if (t.hasAttribute('data-run')) { abrirRun(t.getAttribute('data-run')); return; }
   S.per = t.getAttribute('data-per'); X.lembrar('sep_per', S.per); if (S.per === 'pers' && !S.de) { var p = periodo(); S.de = X.iso(new Date(X.de(X.hoje()).getTime() - 6 * 864e5)); S.ate = X.hoje(); } desenhar(); carregar(true);
 });
-document.addEventListener('input', function (ev) { if (ev.target.id === 'sBusca') { S.busca = ev.target.value; X.manter(desenhar); } });
+document.addEventListener('input', function (ev) { if (ev.target.id === 'sBusca') { S.busca = ev.target.value; X.manter(desenhar); } if (ev.target.id && ev.target.id.indexOf('obs_') === 0) S.obs[ev.target.id.slice(4)] = ev.target.value; });
+function depois(msg) { if (msg) F.toast(msg); carregar(true); }
+document.addEventListener('click', function (ev) {
+  var t = ev.target.closest ? ev.target.closest('[data-fechar],[data-travar],[data-tirarw],#wAdd,[data-m]') : null; if (!t || t.disabled) return;
+  if (t.hasAttribute('data-m')) { var m = t.getAttribute('data-m'); if (m === 'cancelar') X.fechar(); if (m === 'okSep' && window.__okSep) window.__okSep(); return; }
+  var confirma = function (tit, sub, corpo, bt, fn) { X.modal(tit, sub, corpo || '', [['cancelar', 'Voltar', 'cl'], ['okSep', bt, 'ro']]); window.__okSep = function () { X.ocupado('okSep', true); X.erroModal(''); fn().then(function () { X.fechar(); }, function (e) { X.ocupado('okSep', false); X.erroModal(e.message); }); }; };
+  if (t.hasAttribute('data-fechar')) {
+    var p = t.getAttribute('data-fechar').split('|'), id = p[0], acao = p[1], obs = (S.obs[id] || '').trim();
+    if (!obs) { F.toast('Escreva a observação para finalizar'); var el = document.getElementById('obs_' + id); if (el) el.focus(); return; }
+    confirma(acao === 'concluir' ? 'Concluir a separação?' : 'Cancelar a separação?', acao === 'concluir' ? 'Ela vai para conferência como concluída pelo gestor' : 'A separação é cancelada e os pedidos voltam a ficar livres', '<div class="det">Observação: ' + F.esc(obs) + '</div>', acao === 'concluir' ? 'Concluir' : 'Cancelar separação',
+      function () { return X.enviar('POST', '/separation/runs/' + encodeURIComponent(id) + '/admin-close', { action: acao, observation: obs }).then(function () { delete S.obs[id]; depois(acao === 'concluir' ? 'Separação concluída' : 'Separação cancelada'); }); });
+  }
+  if (t.hasAttribute('data-travar')) {
+    var cod = t.getAttribute('data-travar'), g = S.d.sug.filter(function (x) { return x.code === cod; })[0] || {};
+    confirma('Travar o item ' + F.esc(cod) + '?', 'Impede a impressão de clientes com este produto até liberar ou desbloquear', '<div class="campo"><span>Motivo</span><textarea id="mTrava" rows="2" maxlength="500">' + F.esc('Parado na separação: ' + (g.pauses || 0) + ' separações') + '</textarea></div>', 'Travar item',
+      function () { var mot = X.val('mTrava').trim(); if (!mot) return Promise.reject(new Error('Escreva o motivo')); return X.enviar('POST', '/separation/suggestions/' + encodeURIComponent(cod) + '/block', { reason: mot }).then(function () { depois('Item ' + cod + ' travado'); }); });
+  }
+  if (t.hasAttribute('data-tirarw')) {
+    var wid = t.getAttribute('data-tirarw'), w = S.d.workers.filter(function (x) { return String(x.id) === wid; })[0] || {};
+    confirma('Remover ' + F.esc(w.name || 'o separador') + '?', 'Ele não entra mais na tela do separador', '', 'Remover', function () { return X.enviar('DELETE', '/separation/workers/' + encodeURIComponent(wid)).then(function () { depois('Separador removido'); }); });
+  }
+  if (t.id === 'wAdd') {
+    var nome = X.val('wNome').trim(), codw = X.val('wCod').trim(); if (!nome || !codw) { F.toast('Preencha o nome e o código'); return; }
+    t.disabled = true; X.enviar('POST', '/separation/workers', { id: null, name: nome, code: codw }).then(function () { depois('Separador adicionado'); }, function (e) { t.disabled = false; F.toast(e.message); });
+  }
+});
 document.addEventListener('change', function (ev) {
   if (ev.target.id === 'sSt') { S.st = ev.target.value; desenhar(); }
   if (ev.target.id === 'pDe' || ev.target.id === 'pAte') { S.de = X.val('pDe'); S.ate = X.val('pAte'); carregar(true); }
@@ -109,9 +260,12 @@ document.addEventListener('change', function (ev) {
 document.getElementById('btVoltar').innerHTML = F.ic('seta');
 document.getElementById('btAt').innerHTML = F.ic('atualizar');
 document.getElementById('btVoltar').onclick = function () { try { App.voltar(); } catch (e) { history.back(); } };
-document.getElementById('btAt').onclick = function () { S.hist = {}; carregar(true); };
+document.getElementById('btAt').onclick = function () { S.hist = {}; if (S.aba === 'gestao') carregar(true); else if (SEPR.run) sepFolhaItens(); };
 window.temaMudou = function (t) { document.documentElement.setAttribute('data-tema', t); };
 F.topoSombra();
-desenhar(); carregar();
+S.gestor = X.lembrar('sep_gestor') === '1';   // abre com o que sabia; o site confirma logo em seguida
+desenhar(); if (S.aba === 'gestao' && S.gestor) carregar();
+X.opc('/separation/management-access').then(function (a) { var g = !!(a && a.allowed === true); X.lembrar('sep_gestor', g ? '1' : ''); if (g !== S.gestor) { S.gestor = g; desenhar(); } });
+setTimeout(function () { var c = document.getElementById(SEPR.w ? 'sPed' : 'sCod'); if (c && window.innerWidth > 560) c.focus(); }, 200);
 </script>
 </body></html>
