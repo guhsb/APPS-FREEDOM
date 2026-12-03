@@ -391,6 +391,7 @@ namespace Freedom
         /// <summary>Financeiro e Inadimplência: só aparecem quando o site confirma o módulo (dados sensíveis).</summary>
         public static bool Financeiro() { var m = Modulos(); return m != null && m.Contains("finance"); }
         public static bool Inadimplencia() { var m = Modulos(); return m != null && m.Contains("delinquency"); }
+        public static bool Separacao() { var m = Modulos(); return m != null && m.Contains("separation"); }
         /// <summary>Administração do site: só quem tem permissão de usuários, auditoria ou De/Para (enquanto não souber, não mostra).</summary>
         public static bool Admin()
         {

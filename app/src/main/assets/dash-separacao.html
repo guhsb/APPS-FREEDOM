@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="stylesheet" href="base.css"><link rel="stylesheet" href="dash.css"><script>try{document.documentElement.setAttribute('data-tema',((window.App&&App.tema&&App.tema())||localStorage.getItem('tema'))==='escuro'?'escuro':'claro')}catch(e){document.documentElement.setAttribute('data-tema','claro')}</script>
+<style>
+.pers{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px}.pers b{padding:7px 12px;border-radius:999px;border:1px solid var(--ln);background:var(--sf);font-size:13px;font-weight:600;color:var(--tx2);cursor:pointer}.pers b.on{background:var(--tx);color:var(--sf);border-color:var(--tx)}
+.pers input{border:1px solid var(--ln);background:var(--sf);color:var(--tx);border-radius:999px;padding:6px 10px;font:inherit;font-size:13px}
+.run{border-top:1px solid var(--ln);padding:10px 0}.run:first-child{border-top:0}.run .t{display:flex;gap:10px;align-items:flex-start;cursor:pointer}.run .t .c{flex:1;min-width:0}.run .t b{font-size:13.5px}.run .t span{display:block;font-size:12px;color:var(--tx3)}.run .t span.bdg{display:inline-block;margin-top:5px}
+.run .hist{background:var(--sf2);border-radius:10px;padding:6px 10px;margin-top:8px;font-size:12.5px}.run .hist div{padding:4px 0;border-top:1px solid var(--ln)}.run .hist div:first-child{border-top:0}
+.fx{display:flex;gap:8px;margin-bottom:10px}.fx input,.fx select{border:1px solid var(--ln);background:var(--sf);color:var(--tx);border-radius:12px;padding:10px 12px;font:inherit;font-size:14px}.fx input{flex:1;min-width:0}
+</style>
+</head><body class="dash">
+<div class="topo">
+  <button class="bt voltar" id="btVoltar" aria-label="Voltar"></button>
+  <div class="tt"><h1>Separação de Pedidos</h1><div class="st" id="sub">Painel de gestão</div></div>
+  <button class="bt" id="btAt" aria-label="Atualizar"></button>
+</div>
+<div id="aviso"></div>
+<div id="c"><div class="carregando"><i></i>Carregando a separação…</div></div>
+<script src="base.js"></script>
+<script src="dash.js"></script>
+<script>
+/* Separação de Pedidos (módulo novo do site): o Painel de gestão, só para consultar.
+   A tela do separador (crachá, iniciar/pausar/concluir) continua no terminal do estoque, no site. */
+var X = Dash, S = { per: X.lembrar('sep_per') || '7', de: '', ate: '', busca: '', st: '', ab: {}, hist: {}, n: 30 }, carregandoAgora = false;
+var ST = { separando: ['Em separação', 'az'], parado: ['Parado', 'ro'], conferencia: ['Foi para conferência', 'vd'] };
+function n(v) { return F.n(v); }
+function periodo() {
+  var h = X.hoje(), d = X.de(h), dia = 864e5;
+  if (S.per === 'hoje') return [h, h];
+  if (S.per === '30') return [X.iso(new Date(d.getTime() - 29 * dia)), h];
+  if (S.per === 'pers' && S.de && S.ate) return S.de <= S.ate ? [S.de, S.ate] : [S.ate, S.de];
+  return [X.iso(new Date(d.getTime() - 6 * dia)), h];
+}
+function carregar(forcar) {
+  if (carregandoAgora && !forcar) return; carregandoAgora = true; document.getElementById('btAt').classList.add('gira');
+  var p = periodo(), k = 'sep|' + p.join('|');
+  if (!S.d || S.d.k !== k) { var c = X.cache(k); S.d = c && c.d ? c.d : null; desenhar(); }
+  Promise.all([X.opc('/separation/management-access'), X.get('/separation/runs' + X.q({ all: 'true', de: p[0], ate: p[1] })), X.opc('/separation/workers'), X.opc('/separation/suggestions')]).then(function (r) {
+    S.d = { k: k, acesso: r[0] || {}, runs: lista(r[1] && r[1].runs), workers: lista(r[2] && r[2].workers), sug: lista(r[3] && r[3].suggestions) };
+    X.cache(k, S.d); document.getElementById('aviso').innerHTML = '';
+  }).catch(function (e) { document.getElementById('aviso').innerHTML = X.erro(e.message || 'Não consegui carregar'); })
+    .then(function () { carregandoAgora = false; document.getElementById('btAt').classList.remove('gira'); X.manter(desenhar); });
+}
+function lista(a) { return Array.isArray(a) ? a : []; }
+function minutos(m) { m = n(m); if (!m) return '—'; if (m < 60) return Math.round(m) + ' min'; return Math.floor(m / 60) + 'h ' + Math.round(m % 60) + 'min'; }
+function dur(r) { if (r.active_minutes != null) return n(r.active_minutes); if (r.started_at && r.ended_at) return (new Date(r.ended_at) - new Date(r.started_at)) / 60000; return 0; }
+function desenhar() {
+  var p = periodo(), h = '';
+  document.getElementById('sub').textContent = 'Painel de gestão · ' + F.dataBR(p[0]) + (p[0] !== p[1] ? ' a ' + F.dataBR(p[1]) : '');
+  h += '<div class="pers">' + [['hoje', 'Hoje'], ['7', '7 dias'], ['30', '30 dias'], ['pers', 'Período']].map(function (x) { return '<b data-per="' + x[0] + '"' + (S.per === x[0] ? ' class="on"' : '') + '>' + x[1] + '</b>'; }).join('') +
+    (S.per === 'pers' ? '<input type="date" id="pDe" value="' + p[0] + '"><input type="date" id="pAte" value="' + p[1] + '">' : '') + '</div>';
+  if (!S.d) { document.getElementById('c').innerHTML = h + X.carregando('Carregando a separação…'); return; }
+  if (S.d.acesso && S.d.acesso.allowed === false) { document.getElementById('c').innerHTML = h + '<div class="vazio">Só os responsáveis marcados abrem o Painel de gestão.<br><small>Quem marca é o Admin › Separação.</small></div>'; return; }
+  var runs = S.d.runs, ativos = runs.filter(function (r) { return r.status === 'separando'; }), parados = runs.filter(function (r) { return r.status === 'parado'; }), conf = runs.filter(function (r) { return r.status === 'conferencia'; });
+  var peds = conf.reduce(function (x, r) { return x + lista(r.order_numbers).length; }, 0), itens = conf.reduce(function (x, r) { return x + n(r.item_count || r.items_count || r.units); }, 0);
+  var paradas = runs.reduce(function (x, r) { return x + n(r.pause_count); }, 0), tm = conf.length ? conf.reduce(function (x, r) { return x + dur(r); }, 0) / conf.length : 0;
+  h += X.k4([['Em separação', X.int(ativos.length), 'agora', ativos.length ? 'pos' : ''], ['Parados', X.int(parados.length), 'esperando', parados.length ? 'neg' : ''], ['Foram para conferência', X.int(conf.length), 'no período'], ['Pedidos concluídos', X.int(peds), itens ? X.int(itens) + ' itens' : ''], ['Paradas no período', X.int(paradas), ''], ['Tempo médio', minutos(tm), 'por separação']]);
+  // agora: em separação e parados
+  var vivos = ativos.concat(parados);
+  h += X.card('Em separação e parados', vivos.length ? 'Agora no estoque' : '', vivos.length ? vivos.map(linhaRun).join('') : '<div class="vazio2">Ninguém separando agora.</div>');
+  // produção por separador
+  var pw = {}; conf.forEach(function (r) { var k = r.worker_name || '—'; pw[k] = pw[k] || { p: 0, s: 0, m: 0, i: 0 }; pw[k].s++; pw[k].p += lista(r.order_numbers).length; pw[k].m += dur(r); pw[k].i += n(r.item_count || r.items_count || r.units); });
+  var pl = Object.keys(pw).map(function (k) { return [k, pw[k]]; }).sort(function (a, b) { return b[1].p - a[1].p; });
+  h += X.card('Produção por separador', 'Só separações iniciadas e concluídas na tela do separador', pl.length ? X.barras(pl.map(function (x) {
+    var ph = x[1].m ? x[1].i / (x[1].m / 60) : 0; return [x[0], x[1].p, null, 'pedidos · ' + minutos(x[1].m / x[1].s) + ' em média' + (ph ? ' · ' + Math.round(ph) + ' itens/h' : '')]; }), 'var(--azul)', function (v) { return X.int(v); }) : '<div class="vazio2">Nenhuma conclusão no período.</div>');
+  // por dia e motivos
+  var dias = {}; conf.forEach(function (r) { var d = String(r.ended_at || r.started_at || '').slice(0, 10); if (d) dias[d] = (dias[d] || 0) + 1; });
+  var dl = Object.keys(dias).sort();
+  h += X.card('Foram para conferência, por dia', '', dl.length ? X.barras(dl.map(function (d) { return [X.dm(d), dias[d], null, '']; }), 'var(--verde)', function (v) { return X.int(v) + ' separações'; }) : '<div class="vazio2">Nenhuma conferência no período.</div>');
+  var mot = {}; runs.forEach(function (r) { lista(r.pauses).concat(r.reason_code || r.reason_text ? [r] : []).forEach(function (q) { var k = q.reason_code === 'produto' || (q.reason_code && q.reason_code !== 'outro') ? 'Produto ' + (q.reason_code !== 'produto' ? q.reason_code : '') + (q.reason_text ? ' · ' + q.reason_text : '') : (q.reason_text || 'Outro'); mot[k] = (mot[k] || 0) + 1; }); });
+  var ml = Object.keys(mot).map(function (k) { return [k, mot[k]]; }).sort(function (a, b) { return b[1] - a[1]; });
+  h += X.card('Motivos das paradas', '', ml.length ? X.barras(ml.slice(0, 10).map(function (m) { return [m[0], m[1], null, '']; }), 'var(--rosa)', function (v) { return X.int(v) + 'x'; }) : '<div class="vazio2">Nenhuma parada registrada.</div>');
+  // separações
+  var b = X._sa(S.busca.trim()), sl = runs.filter(function (r) { return (!S.st || r.status === S.st) && (!b || X._sa([lista(r.order_numbers).join(' '), r.customer, r.worker_name].join(' ')).indexOf(b) >= 0); })
+    .sort(function (a, c) { return String(c.started_at || '') < String(a.started_at || '') ? -1 : 1; });
+  h += X.card('Separações', sl.length + ' no período', '<div class="fx"><input id="sBusca" placeholder="Pedido, cliente ou separador" value="' + F.esc(S.busca) + '"><select id="sSt">' + X.opcoes(Object.keys(ST).map(function (k) { return [k, ST[k][0]]; }), S.st, 'Todas') + '</select></div>' +
+    (sl.length ? sl.slice(0, S.n).map(linhaRun).join('') + (sl.length > S.n ? '<button class="mais" id="sMais">Ver mais (' + (sl.length - S.n) + ')</button>' : '') : '<div class="vazio2">Nenhuma separação' + (S.busca || S.st ? ' com esse filtro' : ' no período') + '.</div>'));
+  h += X.card('Separadores', S.d.workers.length + ' cadastrados', S.d.workers.length ? S.d.workers.map(function (w) { return '<div class="lin"><div class="c"><b>' + F.esc(w.name || w.display_name || '—') + '</b><span>Código ' + F.esc(w.id != null ? w.id : w.code || '') + '</span></div></div>'; }).join('') : '<div class="vazio2">Nenhum separador cadastrado.</div>');
+  h += '<p class="cs" style="margin:4px 2px 14px">A tela do separador (crachá, iniciar, pausar e concluir) fica no terminal do estoque, no site.</p>';
+  var c = document.getElementById('c'); c.innerHTML = h; X.ligarGraficos(c);
+}
+function linhaRun(r) {
+  var e = ST[r.status] || [r.status || '—', ''], ab = S.ab[r.id], hs = S.hist[r.id];
+  var h = '<div class="run"><div class="t" data-run="' + F.esc(r.id) + '"><div class="c"><b>' + lista(r.order_numbers).map(function (x) { return '#' + F.esc(x); }).join(', ') + ' · ' + F.esc(r.customer || '') + '</b>' +
+    '<span>' + F.esc(r.worker_name || '—') + ' · início ' + X.dh(r.started_at) + (r.ended_at ? ' · fim ' + X.dh(r.ended_at) : '') + '</span>' +
+    (r.reason_code || r.reason_text ? '<span>Parada: ' + F.esc([r.reason_code, r.reason_text].filter(Boolean).join(' · ')) + '</span>' : '') +
+    '<span class="bdg ' + e[1] + '">' + e[0] + '</span>' + (n(r.pause_count) ? '<span class="bdg la">' + n(r.pause_count) + ' parada(s)</span>' : '') + (r.admin_closed ? '<span class="bdg">encerrada pelo gestor</span>' : '') +
+    '</div><div class="v" style="text-align:right;font-weight:700;white-space:nowrap">' + minutos(dur(r)) + '</div></div>';
+  if (ab) h += '<div class="hist">' + (hs === 'c' || hs == null ? 'Carregando o histórico…' : hs === 'e' ? 'Não consegui carregar o histórico.' :
+    (lista(hs.events || hs.history || hs).map(function (ev) { return '<div><b>' + F.esc(ev.event_type || ev.action || ev.type || '') + '</b> · ' + X.dh(ev.occurred_at || ev.created_at) + (ev.actor_display_name || ev.actor ? ' · ' + F.esc(ev.actor_display_name || ev.actor) : '') + (ev.reason_text || ev.observation ? '<br>' + F.esc(ev.reason_text || ev.observation) : '') + '</div>'; }).join('') || 'Sem histórico.')) + '</div>';
+  return h + '</div>';
+}
+function abrirRun(id) {
+  S.ab[id] = !S.ab[id]; desenhar();
+  if (S.ab[id] && !S.hist[id]) { S.hist[id] = 'c'; X.get('/separation/runs/' + encodeURIComponent(id) + '/history').then(function (j) { S.hist[id] = j || {}; }).catch(function () { S.hist[id] = 'e'; }).then(function () { X.manter(desenhar); }); }
+}
+document.addEventListener('click', function (ev) {
+  var t = ev.target.closest ? ev.target.closest('[data-per],[data-run],#sMais') : null; if (!t) return;
+  if (t.id === 'sMais') { S.n += 40; desenhar(); return; }
+  if (t.hasAttribute('data-run')) { abrirRun(t.getAttribute('data-run')); return; }
+  S.per = t.getAttribute('data-per'); X.lembrar('sep_per', S.per); if (S.per === 'pers' && !S.de) { var p = periodo(); S.de = X.iso(new Date(X.de(X.hoje()).getTime() - 6 * 864e5)); S.ate = X.hoje(); } desenhar(); carregar(true);
+});
+document.addEventListener('input', function (ev) { if (ev.target.id === 'sBusca') { S.busca = ev.target.value; X.manter(desenhar); } });
+document.addEventListener('change', function (ev) {
+  if (ev.target.id === 'sSt') { S.st = ev.target.value; desenhar(); }
+  if (ev.target.id === 'pDe' || ev.target.id === 'pAte') { S.de = X.val('pDe'); S.ate = X.val('pAte'); carregar(true); }
+});
+document.getElementById('btVoltar').innerHTML = F.ic('seta');
+document.getElementById('btAt').innerHTML = F.ic('atualizar');
+document.getElementById('btVoltar').onclick = function () { try { App.voltar(); } catch (e) { history.back(); } };
+document.getElementById('btAt').onclick = function () { S.hist = {}; carregar(true); };
+window.temaMudou = function (t) { document.documentElement.setAttribute('data-tema', t); };
+F.topoSombra();
+desenhar(); carregar();
+</script>
+</body></html>

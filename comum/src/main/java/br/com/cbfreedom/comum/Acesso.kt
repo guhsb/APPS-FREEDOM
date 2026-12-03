@@ -53,6 +53,7 @@ object Acesso {
     /** Financeiro e Inadimplência: só quando o site confirma o módulo (dados sensíveis). */
     fun financeiro(c: Context): Boolean = modulos(c)?.contains("finance") == true
     fun inadimplencia(c: Context): Boolean = modulos(c)?.contains("delinquency") == true
+    fun separacao(c: Context): Boolean = modulos(c)?.contains("separation") == true
 
     /** Administração do site: só quem tem permissão de usuários, auditoria ou De/Para (enquanto não souber, não mostra). */
     fun admin(c: Context): Boolean {
