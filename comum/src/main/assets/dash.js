@@ -27,7 +27,7 @@ var Dash = (function () {
   // ---- site (só GET) ----
   /** Busca no site; 204 = vazio. Falha vira erro com a mensagem do site. */
   X.get = function (caminho) {
-    var limite = new Promise(function (ok, falha) { setTimeout(function () { var e = new Error('O site demorou demais para responder. Toque em Tentar.'); e.status = 0; falha(e); }, 60000); });
+    var limite = new Promise(function (ok, falha) { setTimeout(function () { var e = new Error('O site demorou demais para responder. Toque em Tentar.'); e.status = 0; falha(e); }, /\/(printing|separation)\/|\/finance\/delinquency/.test(caminho) ? 150000 : 60000); });   // Impressão/Separação/Inadimplência demoram no site
     return Promise.race([F.api('GET', caminho), limite]).then(function (r) {
       if (r.status === 200) return r.json || {};
       if (r.status === 204) return {};

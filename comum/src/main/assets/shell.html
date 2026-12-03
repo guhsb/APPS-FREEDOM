@@ -28,6 +28,10 @@ html[data-tema=escuro] .marca{background:#fff}
 .usu b{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.usu small{display:block;font-size:11px;color:var(--tx3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .usu div{min-width:0}.usu{cursor:pointer;transition:box-shadow .2s,background .2s}.usu:hover{box-shadow:0 0 0 2px var(--rosa-s),var(--sombra)}.usu.on{box-shadow:0 0 0 2px var(--rosa),var(--sombra)}
 @media (max-width:1000px){.usu div{display:none}.usu{padding:5px}.pilulas b{padding:9px 12px}}
+/* muitas abas (Financeiro, Inadimplência, Separação…): a barra se ajusta ao espaço em vez de empurrar o usuário para fora */
+.topo.ap1 .usu div{display:none}.topo.ap1 .usu{padding:5px}.topo.ap1 .pilulas b{padding:9px 13px}
+.topo.ap2 .pilulas b{padding:8px 10px;font-size:13px}.topo.ap2{gap:8px;padding:0 14px}
+.topo.ap3 .pilulas{min-width:0;overflow-x:auto;scrollbar-width:none}.topo.ap3 .pilulas::-webkit-scrollbar{display:none}.topo.ap3 .marca{display:none}
 /* ---- atalhos da esquerda: fechada = só ícones; aberta = os mesmos grupos esticados, com os nomes ---- */
 .rail{height:100vh;box-sizing:border-box;padding:8px 0 16px 14px;display:flex;flex-direction:column;align-items:flex-start;gap:10px}
 .g{background:var(--sf);border-radius:25px;padding:6px;display:flex;flex-direction:column;gap:4px;box-shadow:var(--sombra);width:clamp(50px,calc(100vw - 28px),222px);box-sizing:border-box;overflow:hidden;flex:none;transition:border-radius .2s}
@@ -248,18 +252,25 @@ function desenhar(forcar) {
       (e.aba === 'painel' && (e.paineis || []).length > 1 ? '<div class="chipsP">' + e.paineis.map(function (p) { return '<b data-pn="' + esc(p.id) + '"' + (p.id === e.painel ? ' class="on"' : '') + '>' + esc(p.nome) + '</b>'; }).join('') + '</div>' : '') : '');
     var ind2 = document.getElementById('ind');
     if (ind2 && l1) { ind2.style.transition = 'none'; ind2.style.left = l1; ind2.style.width = w1; ind2.offsetWidth; ind2.style.transition = ''; }
-    requestAnimationFrame(posInd);
+    requestAnimationFrame(function () { ajustarTopo(); posInd(); });
   } else if (MODO === 'topo') {
     var ant = document.querySelector('#ind'), l0 = ant ? ant.style.left : '', w0 = ant ? ant.style.width : '';
     document.getElementById('raiz').innerHTML = topo(e);
     var ind = document.getElementById('ind');
     if (l0) { ind.style.transition = 'none'; ind.style.left = l0; ind.style.width = w0; ind.offsetWidth; ind.style.transition = ''; }   // desliza da aba antiga para a nova
-    requestAnimationFrame(posInd);
+    requestAnimationFrame(function () { ajustarTopo(); posInd(); });
   } else { document.getElementById('raiz').innerHTML = MODO === 'gaveta' ? gaveta(e) : rail(e); if (FLUT) { ultReg = ''; larguras(false); } }
 }
 window.shellAtualizar = function () { desenhar(); };
 window.temaMudou = function () { desenhar(true); };
-window.addEventListener('resize', posInd);
+/** Encolhe a barra de cima aos poucos até tudo caber (tira o nome do usuário, aperta as abas, por último rola as abas). */
+function ajustarTopo() {
+  var t = document.querySelector('.topo'); if (!t) return;
+  t.classList.remove('ap1', 'ap2', 'ap3');
+  var cabe = function () { return t.scrollWidth <= t.clientWidth + 1; };
+  ['ap1', 'ap2', 'ap3'].some(function (c) { if (cabe()) return true; t.classList.add(c); return false; });
+}
+window.addEventListener('resize', function () { ajustarTopo(); posInd(); });
 document.addEventListener('click', function (ev) {
   var t = ev.target.closest ? ev.target.closest('[data-aba],[data-s],[data-r],[data-pn],#btSino,#btAtual,#btUsu,#btBusca') : null; if (!t) return;
   try {
