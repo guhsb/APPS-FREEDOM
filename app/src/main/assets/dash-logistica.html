@@ -67,7 +67,7 @@ function variacao(diasAtras) {
 function sinal(v) { return (v >= 0 ? '+' : '−') + X.k(Math.abs(v)); }
 
 // ---------- telas ----------
-var ABAS = [['resumo', 'Resumo'], ['ped', 'Pedidos'], ['pend', 'PEND'], ['vp', 'Valor Pedido'], ['cons', 'Consulta'], ['sb', 'Standby'], ['rel', 'Relatório'], ['fat', 'Faturamento'], ['conf', 'Conferência'], ['eq', 'Equipe']];
+var ABAS = [['resumo', 'Resumo'], ['ped', 'Pedidos'], ['pend', 'PEND'], ['imp', 'Impressão'], ['vp', 'Valor Pedido'], ['cons', 'Consulta'], ['sb', 'Standby'], ['rel', 'Relatório'], ['fat', 'Faturamento'], ['conf', 'Conferência'], ['eq', 'Equipe']];
 function desenhar() {
   if (!ABAS.some(function (a) { return a[0] === aba; })) aba = 'resumo';
   document.getElementById('sub').innerHTML = d ? 'Pendências agora · ' + X.int(d.ped) + ' pedidos' : 'Logística';

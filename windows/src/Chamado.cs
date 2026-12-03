@@ -49,6 +49,8 @@ namespace Freedom
             E("PUT", @"^/logistics/pending/orders/[^/]+/control$"),
             E("POST", @"^/logistics/standby/selections$"), E("PUT", @"^/logistics/standby/selections/\d+$"), E("DELETE", @"^/logistics/standby/selections/\d+$"),
             E("POST", @"^/logistics/report/snapshots$"),
+            E("POST", @"^/logistics/printing/(prepare|groups|blocks|releases)$"), E("DELETE", @"^/logistics/printing/(blocks|groups|releases)/[^/]+$"),   // Logística › Impressão
+            E("PUT", @"^/separation/managers/\d+$"), E("DELETE", @"^/separation/managers/\d+$"),   // Admin › Separação: quem abre o painel de gestão
             E("POST", @"^/logistics/report/products$"), E("PUT", @"^/logistics/report/products/\d+$"), E("DELETE", @"^/logistics/report/products/\d+$"),
             E("POST", @"^/logistics/billing/report/exclusions/(orders|customers|order-types)$"), E("DELETE", @"^/logistics/billing/report/exclusions/(orders|customers|order-types)/[^/]+$"),
             E("POST", @"^/logistics/billing/daily/exclusions/(customers|order-types)$"), E("DELETE", @"^/logistics/billing/daily/exclusions/(customers|order-types)/[^/]+$"),
@@ -63,7 +65,7 @@ namespace Freedom
             var p = caminho.Split('?')[0];
             if (p.StartsWith("/helpdesk/admin/")) return m == "GET" || m == "POST" || m == "PATCH" || m == "PUT" || m == "DELETE";   // Administração do Helpdesk (o site confere quem pode)
             if (p.StartsWith("/helpdesk/")) return m == "GET" || m == "POST" || m == "PATCH";
-            if (m == "GET") return p == "/auth/me" || p.StartsWith("/dashboard/") || p.StartsWith("/logistics/") || p.StartsWith("/finance/") ||
+            if (m == "GET") return p == "/auth/me" || p.StartsWith("/dashboard/") || p.StartsWith("/logistics/") || p.StartsWith("/finance/") || p.StartsWith("/separation/") ||
                 p.StartsWith("/admin/users") || p.StartsWith("/admin/audit") || p.StartsWith("/admin/firebird-mappings");
             foreach (var e in ESCRITAS) if (e.Key == m && e.Value.IsMatch(p)) return true;
             return false;

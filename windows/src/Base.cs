@@ -400,7 +400,7 @@ namespace Freedom
             try
             {
                 var a = new JSONArray(s);
-                for (int i = 0; i < a.Length; i++) { var x = a.OptString(i); if (x == "users:manage" || x == "audit:view" || x == "firebird_mappings:view") return true; }
+                for (int i = 0; i < a.Length; i++) { var x = a.OptString(i); if (x == "users:manage" || x == "audit:view" || x == "firebird_mappings:view" || x == "separacao:manage") return true; }
             }
             catch (Exception) { }
             return false;

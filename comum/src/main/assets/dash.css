@@ -173,3 +173,22 @@ input.ckRem{width:20px;height:20px;flex:0 0 auto;margin:0 4px 0 0;accent-color:v
 .loteInfo b{color:inherit}.loteInfo span{font-size:12px;opacity:.85}
 .loteAc{justify-content:flex-start;flex-wrap:wrap;margin:0 0 6px}
 .loteAc .btn{flex:1 1 220px}
+/* Logística › Impressão: folhas de separação (tela e impressão) */
+.folhasOv{position:fixed;inset:0;z-index:90;background:var(--bg);overflow:auto;padding:0 12px 24px}
+.fTopo{position:sticky;top:0;display:flex;gap:8px;align-items:center;background:var(--bg);padding:12px 0;z-index:1}
+.fPags{max-width:900px;margin:0 auto}
+.folha{background:#fff;color:#111;border:1px solid #ddd;border-radius:6px;padding:18px 20px;margin:0 0 14px;font:12px/1.35 Roboto,Arial,sans-serif}
+.fH{display:flex;align-items:center;gap:14px;border-bottom:2px solid #111;padding-bottom:8px}.fH small{display:block;font-size:10px;font-weight:700;letter-spacing:.08em}.fH strong{font-size:26px;font-weight:800}
+.fBar{flex:1;text-align:center}.fBar svg rect{fill:#111}.fBar small{font-size:10px;letter-spacing:.2em}.fH img{height:34px}
+.fFat{display:flex;gap:10px;align-items:baseline;margin:8px 0}.fFat span{font-size:10px;font-weight:700;letter-spacing:.06em}.fFat strong{font-size:15px}
+.fAl{border:2px solid #111;font-weight:800;padding:6px 8px;margin:6px 0;text-transform:none}
+.fCli h2{font-size:17px;margin:8px 0 4px}.fCli div{display:flex;flex-wrap:wrap;gap:4px 16px;margin:2px 0}.fObs{margin:6px 0}
+.folha section{overflow-x:auto}.folha h3{font-size:13px;margin:12px 0 4px}.folha table{width:100%;border-collapse:collapse}.folha th,.folha td{border:1px solid #999;padding:4px 5px;text-align:left;vertical-align:top}.folha th{background:#eee;font-size:11px}
+.folha td.ck{width:18px}.folha section p{margin:4px 0 0;font-weight:700}.fAss{margin-top:18px}.folha footer{margin-top:10px;font-size:10px;color:#555}
+@media print{
+  html.comFolhas body>*:not(#folhas){display:none!important}
+  html.comFolhas .folhasOv{position:static;overflow:visible;padding:0;background:#fff}
+  html.comFolhas .fTopo{display:none}
+  html.comFolhas .folha{border:0;border-radius:0;margin:0;padding:0;page-break-after:always;break-after:page}
+  @page{margin:10mm}
+}

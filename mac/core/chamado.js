@@ -17,6 +17,8 @@ const ESCRITAS = [
   ['PUT', /^\/logistics\/pending\/orders\/[^/]+\/control$/],
   ['POST', /^\/logistics\/standby\/selections$/], ['PUT', /^\/logistics\/standby\/selections\/\d+$/], ['DELETE', /^\/logistics\/standby\/selections\/\d+$/],
   ['POST', /^\/logistics\/report\/snapshots$/],
+  ['POST', /^\/logistics\/printing\/(prepare|groups|blocks|releases)$/], ['DELETE', /^\/logistics\/printing\/(blocks|groups|releases)\/[^/]+$/],   // Logística › Impressão
+  ['PUT', /^\/separation\/managers\/\d+$/], ['DELETE', /^\/separation\/managers\/\d+$/],   // Admin › Separação: quem abre o painel de gestão
   ['POST', /^\/logistics\/report\/products$/], ['PUT', /^\/logistics\/report\/products\/\d+$/], ['DELETE', /^\/logistics\/report\/products\/\d+$/],
   ['POST', /^\/logistics\/billing\/report\/exclusions\/(orders|customers|order-types)$/], ['DELETE', /^\/logistics\/billing\/report\/exclusions\/(orders|customers|order-types)\/[^/]+$/],
   ['POST', /^\/logistics\/billing\/daily\/exclusions\/(customers|order-types)$/], ['DELETE', /^\/logistics\/billing\/daily\/exclusions\/(customers|order-types)\/[^/]+$/],
@@ -28,7 +30,7 @@ function permitido(m, caminho) {
   const p = caminho.split('?')[0];
   if (p.startsWith('/helpdesk/admin/')) return ['GET', 'POST', 'PATCH', 'PUT', 'DELETE'].indexOf(m) >= 0;   // Administração do Helpdesk (o site confere quem pode)
   if (p.startsWith('/helpdesk/')) return ['GET', 'POST', 'PATCH'].indexOf(m) >= 0;
-  if (m === 'GET') return p === '/auth/me' || p.startsWith('/dashboard/') || p.startsWith('/logistics/') || p.startsWith('/finance/') || p.startsWith('/admin/users') || p.startsWith('/admin/audit') || p.startsWith('/admin/firebird-mappings');
+  if (m === 'GET') return p === '/auth/me' || p.startsWith('/dashboard/') || p.startsWith('/logistics/') || p.startsWith('/finance/') || p.startsWith('/separation/') || p.startsWith('/admin/users') || p.startsWith('/admin/audit') || p.startsWith('/admin/firebird-mappings');
   return ESCRITAS.some(e => e[0] === m && e[1].test(p));
 }
 

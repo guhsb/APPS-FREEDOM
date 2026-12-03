@@ -78,6 +78,10 @@ object Chamado {
         "PUT" to Regex("^/logistics/standby/selections/\\d+$"),
         "DELETE" to Regex("^/logistics/standby/selections/\\d+$"),
         "POST" to Regex("^/logistics/report/snapshots$"),
+        "POST" to Regex("^/logistics/printing/(prepare|groups|blocks|releases)$"),   // Logística › Impressão
+        "DELETE" to Regex("^/logistics/printing/(blocks|groups|releases)/[^/]+$"),
+        "PUT" to Regex("^/separation/managers/\\d+$"),   // Admin › Separação: quem abre o painel de gestão
+        "DELETE" to Regex("^/separation/managers/\\d+$"),
         "POST" to Regex("^/logistics/report/products$"),
         "PUT" to Regex("^/logistics/report/products/\\d+$"),
         "DELETE" to Regex("^/logistics/report/products/\\d+$"),
@@ -96,7 +100,7 @@ object Chamado {
         val p = caminho.substringBefore('?')
         if (p.startsWith("/helpdesk/admin/")) return m in setOf("GET", "POST", "PATCH", "PUT", "DELETE")   // Administração do Helpdesk (o site confere quem pode)
         if (p.startsWith("/helpdesk/")) return m in setOf("GET", "POST", "PATCH")
-        if (m == "GET") return p == "/auth/me" || p.startsWith("/dashboard/") || p.startsWith("/logistics/") || p.startsWith("/finance/") ||
+        if (m == "GET") return p == "/auth/me" || p.startsWith("/dashboard/") || p.startsWith("/logistics/") || p.startsWith("/finance/") || p.startsWith("/separation/") ||
             p.startsWith("/admin/users") || p.startsWith("/admin/audit") || p.startsWith("/admin/firebird-mappings")
         return ESCRITAS.any { it.first == m && it.second.matches(p) }
     }

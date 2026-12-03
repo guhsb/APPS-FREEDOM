@@ -60,7 +60,7 @@ object Acesso {
         val s = p(c).getString("permissoes", null) ?: return false
         return try {
             val a = JSONArray(s)
-            (0 until a.length()).any { a.optString(it) in setOf("users:manage", "audit:view", "firebird_mappings:view") }
+            (0 until a.length()).any { a.optString(it) in setOf("users:manage", "audit:view", "firebird_mappings:view", "separacao:manage") }
         } catch (_: Exception) { false }
     }
 

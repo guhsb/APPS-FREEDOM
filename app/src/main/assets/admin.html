@@ -23,7 +23,7 @@ var X = Dash, me = null, aba = X.lembrar('adm_aba') || '', S = { us: {}, au: {},
 var PAPEIS = [['director', 'Diretor'], ['manager', 'Gerente'], ['seller', 'Vendedor'], ['logistics', 'Logística'], ['finance', 'Financeiro'], ['hr', 'RH'], ['marketing', 'Marketing']];
 var HIER = [['analyst', 'Analista'], ['assistant', 'Assistente'], ['coordinator', 'Coordenador']];
 var COM_HIER = ['logistics', 'finance', 'hr', 'marketing'];
-var MODS = { commercial: 'Comercial', people: 'RH', finance: 'Financeiro', logistics: 'Logística', delinquency: 'Inadimplência', supplies: 'Suprimentos', helpdesk: 'Helpdesk' };
+var MODS = { commercial: 'Comercial', people: 'RH', finance: 'Financeiro', logistics: 'Logística', delinquency: 'Inadimplência', separation: 'Separação', supplies: 'Suprimentos', helpdesk: 'Helpdesk' };
 var CATEG = { authentication: 'Autenticação', user_administration: 'Usuários', export: 'Exportação', authorization: 'Autorização', audit: 'Auditoria' };
 var RESULT = { success: 'Sucesso', failure: 'Falha', denied: 'Negado', cancelled: 'Cancelado', empty: 'Sem dados', limit_exceeded: 'Limite excedido', conflict: 'Conflito' };
 var DIM = { SELLER: 'Vendedor', TARGET_SELLER: 'Vendedor de metas', SUPERVISOR: 'Supervisor', ANALYTICAL_FAMILY: 'Família analítica', INFALLIBLE_FOCUS: 'Foco de infalíveis', NON_COMMERCIAL_SELLER: 'Vendedor não comercial' };
@@ -38,7 +38,7 @@ function perfilTxt(role, hier) {
   return nomeP(role, PAPEIS);
 }
 function pode(p) { return me && lista(me.permissions).indexOf(p) >= 0; }
-function abas() { var a = []; if (pode('users:manage')) a.push(['us', 'Usuários']); if (pode('audit:view')) a.push(['au', 'Auditoria']); if (pode('firebird_mappings:view')) a.push(['fb', 'De/Para Firebird']); if (HD.acc && HD.acc.can_access) a.push(['hd', 'Helpdesk']); return a; }
+function abas() { var a = [];  if (pode('users:manage')) a.push(['us', 'Usuários']); if (pode('audit:view')) a.push(['au', 'Auditoria']); if (pode('firebird_mappings:view')) a.push(['fb', 'De/Para Firebird']); if (HD.acc && HD.acc.can_access) a.push(['hd', 'Helpdesk']); if (pode('separacao:manage')) a.push(['sep', 'Separação']); return a; }
 function buscar(alvo, campo, url) {
   var meu = ++seq; alvo['_s' + campo] = meu; alvo['_e' + campo] = null; alvo['_c' + campo] = true;
   return X.get(url).then(function (j) { if (alvo['_s' + campo] === meu) alvo[campo] = j; })
@@ -53,7 +53,7 @@ function bloco(alvo, campo, fn) {
 function desenharMantendo() { X.manter(desenhar); }
 function carregar(forcar) {
   document.getElementById('btAt').classList.add('gira');
-  X.get('/auth/me').then(function (m) { me = m; if (forcar) { S = { us: {}, au: {}, fb: {} }; HD = {}; }
+  X.get('/auth/me').then(function (m) { me = m; if (forcar) { S = { us: {}, au: {}, fb: {} }; HD = {}; SEP = {}; }
     return (Array.isArray(m.modules) && m.modules.indexOf('helpdesk') >= 0 ? X.opc('/helpdesk/admin/access') : Promise.resolve({})).then(function (a) { HD.acc = a; desenhar(); }); })
     .catch(function (e) { document.getElementById('aviso').innerHTML = X.erro(e.message || 'Não consegui carregar'); document.getElementById('c').innerHTML = ''; })
     .then(function () { document.getElementById('btAt').classList.remove('gira'); });
@@ -69,6 +69,7 @@ function desenhar() {
   if (aba === 'au') h += telaAuditoria();
   if (aba === 'fb') h += telaFirebird();
   if (aba === 'hd') h += telaHelpdesk();
+  if (aba === 'sep') h += telaSeparacao();
   document.getElementById('c').innerHTML = h;
 }
 
@@ -464,6 +465,30 @@ document.addEventListener('change', function (ev) {
   [].forEach.call(document.querySelectorAll('[id^="sla_' + p + '_"]'), function (i) { i.disabled = !ev.target.checked; if (!ev.target.checked) i.value = ''; });
 });
 
+// =================== Separação: quem abre o Painel de gestão ===================
+var SEP = {};
+function telaSeparacao() {
+  if (SEP.mg == null && !SEP._cmg) buscar(SEP, 'mg', '/separation/managers');
+  return bloco(SEP, 'mg', function (r) {
+    var l = lista(r.users).slice().sort(function (a, b) { return (b.designated ? 1 : 0) - (a.designated ? 1 : 0) || String(a.display_name || a.login).localeCompare(String(b.display_name || b.login)); });
+    var n = l.filter(function (u) { return u.designated; }).length;
+    return X.card('Responsáveis pelo painel de Separação', 'Só quem está marcado abre o Painel de gestão da Separação de Pedidos · ' + n + (n === 1 ? ' marcado' : ' marcados'),
+      l.map(function (u) {
+        var ocup = SEP.oc === u.id;
+        return '<label class="lin" style="cursor:pointer;align-items:center"><input type="checkbox" data-a="sepRes" data-v="' + u.id + '"' + (u.designated ? ' checked' : '') + (ocup ? ' disabled' : '') + ' style="width:20px;height:20px;accent-color:var(--rosa);flex:0 0 auto">' +
+          '<div class="c"><b>' + F.esc(u.display_name || u.login) + '</b><span>' + F.esc(u.login || '') + '</span></div>' + (ocup ? '<span class="cs">salvando…</span>' : u.designated ? '<span class="bdg vd">Painel de gestão</span>' : '') + '</label>';
+      }).join('') || '<div class="vazio2">Nenhum usuário encontrado.</div>');
+  });
+}
+function sepRes(id, el) {
+  var u = lista(SEP.mg && SEP.mg.users).filter(function (x) { return String(x.id) === String(id); })[0]; if (!u || SEP.oc) return;
+  SEP.oc = u.id; desenharMantendo();
+  X.enviar(u.designated ? 'DELETE' : 'PUT', '/separation/managers/' + encodeURIComponent(u.id))
+    .then(function () { F.toast((u.display_name || u.login) + (u.designated ? ' não abre mais o painel de gestão' : ' agora abre o painel de gestão')); u.designated = u.designated ? 0 : 1; })
+    .catch(function (e) { F.toast(e.message || 'Não consegui salvar'); })
+    .then(function () { SEP.oc = null; buscar(SEP, 'mg', '/separation/managers'); });
+}
+
 // =================== toques ===================
 var MB = { cancelar: X.fechar, salvarUs: salvarUs, senhaOk: senhaOk, ativarOk: ativarOk,
   copiarCor: function () { var c = document.getElementById('mfundo').getAttribute('data-cor') || ''; try { navigator.clipboard.writeText(c).then(function () { F.toast('Correlation ID copiado'); }, function () { F.toast(c); }); } catch (e) { F.toast(c); } } };
@@ -481,6 +506,7 @@ document.addEventListener('click', function (ev) {
   if (HDA[a]) { ev.stopPropagation(); HDA[a](v, t); return; }
   if (a === 'novo') { if (!S.us.op) { F.toast('Carregando as opções…'); return; } abrirForm(null); }
   if (a === 'editar') { if (!S.us.op) { F.toast('Carregando as opções…'); return; } abrirForm(usuario(v)); }
+  if (a === 'sepRes') { ev.preventDefault(); sepRes(v, t); return; }
   if (a === 'senha') senha(v);
   if (a === 'ativar') ativar(v);
   if (a === 'auAplicar') auFiltro();

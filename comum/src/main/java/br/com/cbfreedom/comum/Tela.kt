@@ -1560,6 +1560,16 @@ class Tela : Activity() {
             runOnUiThread(t); t.get(2, java.util.concurrent.TimeUnit.SECONDS)
         } catch (_: Exception) { "{}" }
 
+        /** Logística › Impressão: imprime as folhas de separação da tela aberta (impressora ou "Salvar como PDF"). */
+        @JavascriptInterface
+        fun imprimir(titulo: String?) = runOnUiThread {
+            try {
+                val w = webAtual() ?: return@runOnUiThread
+                val nome = (titulo ?: "Freedom").replace(Regex("[^A-Za-z0-9_-]"), "_").take(60)
+                val pm = getSystemService(Context.PRINT_SERVICE) as android.print.PrintManager
+                pm.print(nome, w.createPrintDocumentAdapter(nome), android.print.PrintAttributes.Builder().build())
+            } catch (_: Exception) { }
+        }
         @JavascriptInterface
         fun irAba(id: String) = runOnUiThread { fecharGaveta(); if (abaDisponivel(id)) selecionar(id) }
 
