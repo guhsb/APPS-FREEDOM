@@ -402,7 +402,7 @@ namespace Freedom
                 kv.Value.Visible = v;
                 if (v) { kv.Value.Top = y; y += 72; }
             }
-            if (logado && !AbaDisponivel(aba)) Selecionar(new[] { "helpdesk", "comercial", "logistica", "painel", "site" }.First(AbaDisponivel));
+            if (logado && !AbaDisponivel(aba)) Selecionar(new[] { "helpdesk", "comercial", "logistica", "separacao", "financeiro", "inadimplencia", "painel", "admin", "site" }.First(AbaDisponivel));
             if (caixaPainel != null) MontarChips();
             AtualizarShell();
         }
@@ -809,7 +809,7 @@ namespace Freedom
         public void Selecionar(string nova)
         {
             if (webApp == null) { aba = nova; return; }
-            if (!AbaDisponivel(nova) && Store.Logado()) nova = new[] { "helpdesk", "comercial", "logistica", "painel", "site" }.First(AbaDisponivel);
+            if (!AbaDisponivel(nova) && Store.Logado()) nova = new[] { "helpdesk", "comercial", "logistica", "separacao", "financeiro", "inadimplencia", "painel", "admin", "site" }.First(AbaDisponivel);
             bool trocou = aba != nova;
             aba = nova;
             webApp.Visible = nova == "helpdesk" || !Store.Logado();

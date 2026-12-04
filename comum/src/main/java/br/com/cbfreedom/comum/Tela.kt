@@ -477,7 +477,7 @@ class Tela : Activity() {
     private fun ajustarAbas() {
         for ((id, v) in itensAba) v.visibility = if (abaDisponivel(id)) View.VISIBLE else View.GONE
         if (Store.logado(this) && !abaDisponivel(aba)) {
-            selecionar(listOf(ABA_HELPDESK, ABA_COMERCIAL, ABA_LOGISTICA, ABA_PAINEL, ABA_SITE).first { abaDisponivel(it) })
+            selecionar(listOf(ABA_HELPDESK, ABA_COMERCIAL, ABA_LOGISTICA, ABA_SEPARACAO, ABA_FINANCEIRO, ABA_INADIMPLENCIA, ABA_PAINEL, ABA_ADMIN, ABA_SITE).first { abaDisponivel(it) })
         }
         if (caixaPainel != null) montarChips()
         pintarAbas()
@@ -521,7 +521,8 @@ class Tela : Activity() {
         when {
             caminho != null -> abrirCaminho(caminho)
             pedida != null && abaDisponivel(pedida) -> selecionar(pedida)
-            else -> selecionar(aba)
+            // quem não tem Helpdesk (ex.: só Separação) abre direto no primeiro módulo que tem
+            else -> selecionar(if (abaDisponivel(aba)) aba else listOf(ABA_HELPDESK, ABA_COMERCIAL, ABA_LOGISTICA, ABA_SEPARACAO, ABA_FINANCEIRO, ABA_INADIMPLENCIA, ABA_PAINEL, ABA_ADMIN, ABA_SITE).first { abaDisponivel(it) })
         }
         if (atualizar) { if (paginaApp == "sub") voltarHelpdesk(); selecionar(ABA_HELPDESK); iniciarAtualizacao() }
         ajustarAbas()

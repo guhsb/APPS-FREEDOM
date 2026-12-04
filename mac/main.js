@@ -180,7 +180,7 @@ function carregar(caminho) {
 function selecionar(nova) {
   if (!logado()) return carregar(null);
   const disp = abasDisponiveis();
-  if (disp.indexOf(nova) < 0) nova = ['helpdesk', 'comercial', 'logistica', 'painel', 'site'].find(x => disp.indexOf(x) >= 0);
+  if (disp.indexOf(nova) < 0) nova = ['helpdesk', 'comercial', 'logistica', 'separacao', 'financeiro', 'inadimplencia', 'painel', 'admin', 'site'].find(x => disp.indexOf(x) >= 0);
   const trocou = aba !== nova;
   aba = nova;
   if (nova === 'site') garantirSite(null);

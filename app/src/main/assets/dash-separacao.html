@@ -174,7 +174,7 @@ function desenharGestao(topo) {
   if (S.d.sug.length) h += X.card('Itens parando vários pedidos na separação', 'Travar o item impede a impressão dos pedidos com ele até liberar ou desbloquear', S.d.sug.map(function (g) {
     return '<div class="lin"><div class="c"><b>' + F.esc(g.code) + (g.description ? ' · ' + F.esc(g.description) : '') + '</b><span>' + X.int(g.pauses) + ' separações paradas · ' + X.int(g.orders) + ' pedido(s)</span></div><button class="btn ro mini" data-travar="' + F.esc(g.code) + '">Travar item</button></div>'; }).join(''));
   h += X.card('Separadores', S.d.workers.length + ' cadastrados', (S.d.workers.length ? S.d.workers.map(function (w) { return '<div class="lin"><div class="c"><b>' + F.esc(w.name || w.display_name || '—') + '</b><span>Código ' + F.esc(w.code || w.id || '') + '</span></div><button class="lnk ro" data-tirarw="' + F.esc(w.id) + '">Remover</button></div>'; }).join('') : '<div class="vazio2">Nenhum separador cadastrado.</div>') +
-    '<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><input id="wNome" placeholder="Nome" style="flex:2;min-width:120px;border:1px solid var(--ln);border-radius:12px;padding:9px 10px;font:inherit;background:var(--sf);color:var(--tx)"><input id="wCod" placeholder="Código / crachá" style="flex:1;min-width:100px;border:1px solid var(--ln);border-radius:12px;padding:9px 10px;font:inherit;background:var(--sf);color:var(--tx)"><button class="btn ro mini" id="wAdd">Adicionar</button></div>');
+    '<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><input id="wNome" placeholder="Nome do separador" autocomplete="off" value="' + F.esc(S.wNome || '') + '" style="flex:2;min-width:120px;border:1px solid var(--ln);border-radius:12px;padding:9px 10px;font:inherit;background:var(--sf);color:var(--tx)"><input id="wCod" placeholder="Código (só números)" inputmode="numeric" pattern="[0-9]*" autocomplete="off" value="' + F.esc(S.wCod || '') + '" style="flex:1;min-width:100px;border:1px solid var(--ln);border-radius:12px;padding:9px 10px;font:inherit;background:var(--sf);color:var(--tx)"><button class="btn ro mini" id="wAdd">Adicionar</button></div>');
   h += '<p class="cs" style="margin:4px 2px 14px">A tela do separador (crachá, iniciar, pausar e concluir) fica no terminal do estoque, no site. Rede e cliente: em Logística › Impressão (não imprimir rede, liberar cliente).</p>';
   var c = document.getElementById('c'); c.innerHTML = h; X.ligarGraficos(c);
 }
@@ -200,13 +200,13 @@ function telaSeparador() {
   var h = '';
   if (!SEPR.w) {
     return '<div class="card" style="text-align:center;padding:22px 16px"><p class="ct" style="font-size:18px">Digite seu código de separador</p><p class="cs">Ou passe o crachá no leitor.</p>' +
-      '<div style="display:flex;gap:8px;max-width:360px;margin:12px auto 0;flex-wrap:wrap"><input id="sCod" inputmode="numeric" autocomplete="off" value="' + F.esc(SEPR.cod) + '" style="flex:1 1 160px;min-width:0;font-size:20px;text-align:center;border:1px solid var(--ln2);border-radius:12px;padding:10px;background:var(--sf);color:var(--tx)"><button class="btn ro" style="flex:1 0 auto" id="sEntrar"' + (SEPR.oc ? ' disabled' : '') + '>' + (SEPR.oc ? 'Entrando…' : 'Entrar') + '</button></div></div>';
+      '<div style="display:flex;gap:8px;max-width:360px;margin:12px auto 0;flex-wrap:wrap"><input id="sCod" inputmode="numeric" pattern="[0-9]*" type="tel" autocomplete="off" value="' + F.esc(SEPR.cod) + '" style="flex:1 1 160px;min-width:0;font-size:20px;text-align:center;border:1px solid var(--ln2);border-radius:12px;padding:10px;background:var(--sf);color:var(--tx)"><button class="btn ro" style="flex:1 0 auto" id="sEntrar"' + (SEPR.oc ? ' disabled' : '') + '>' + (SEPR.oc ? 'Entrando…' : 'Entrar') + '</button></div></div>';
   }
   h += '<div class="card" style="display:flex;align-items:center;gap:10px;padding:12px 14px"><div style="flex:1"><b>' + F.esc(SEPR.w.name || SEPR.w.display_name || 'Separador') + '</b><div class="cs" style="margin:0">Código ' + F.esc(SEPR.cod) + '</div></div><button class="lnk" id="sSair">Trocar separador</button></div>';
   var r = SEPR.run;
   if (!r) {
     h += '<div class="card"><p class="ct">Qual pedido você vai separar?</p><p class="cs">Digite ou leia o código de barras da folha. Pode colocar vários (separe por espaço).</p>' +
-      '<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><input id="sPed" inputmode="numeric" autocomplete="off" value="' + F.esc(SEPR.peds) + '" placeholder="Nº do pedido" style="flex:1 1 180px;min-width:0;font-size:20px;border:1px solid var(--ln2);border-radius:12px;padding:10px;background:var(--sf);color:var(--tx)"><button class="btn ro" style="flex:1 0 auto" id="sIniciar"' + (SEPR.oc ? ' disabled' : '') + '>' + (SEPR.oc ? 'Iniciando…' : SEPR.prev ? 'Iniciar ' + (SEPR.prev.base.length + SEPR.prev.extra.filter(function (x) { return x.on; }).length) + ' pedidos' : 'Iniciar separação') + '</button></div>' +
+      '<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><input id="sPed" inputmode="numeric" type="tel" autocomplete="off" value="' + F.esc(SEPR.peds) + '" placeholder="Nº do pedido" style="flex:1 1 180px;min-width:0;font-size:20px;border:1px solid var(--ln2);border-radius:12px;padding:10px;background:var(--sf);color:var(--tx)"><button class="btn ro" style="flex:1 0 auto" id="sIniciar"' + (SEPR.oc ? ' disabled' : '') + '>' + (SEPR.oc ? 'Iniciando…' : SEPR.prev ? 'Iniciar ' + (SEPR.prev.base.length + SEPR.prev.extra.filter(function (x) { return x.on; }).length) + ' pedidos' : 'Iniciar separação') + '</button></div>' +
       (SEPR.prev ? '<div class="pz" style="margin-top:12px"><p class="pzT" style="font-size:15px">Vai junto com o pedido ' + SEPR.prev.base.map(function (x) { return '#' + F.esc(x); }).join(', ') + '</p><p class="cs" style="margin:0 0 8px">Todos já vêm marcados · confira nas folhas e desmarque o que não for separar agora</p><div class="pzL">' +
         SEPR.prev.extra.map(function (x, k) { return '<label class="pzI' + (x.on ? ' on' : '') + '"><input type="checkbox" data-junto="' + k + '"' + (x.on ? ' checked' : '') + '><span><b>#' + F.esc(x.n) + ' · ' + F.esc(x.cli || '') + '</b><small>' + F.esc(x.por) + (x.nit ? ' · ' + x.nit + ' itens' : '') + '</small></span></label>'; }).join('') + '</div></div>' : '') +
       '</div>';
@@ -261,7 +261,7 @@ function sepIniciar() {
   SEPR.oc = true; desenhar();
   X.enviar('POST', '/separation/runs', { order_numbers: nums, worker_id: SEPR.w.id, worker_code: SEPR.cod, direct: false, direct_status: 'conferencia', reason_type: null, reason_code: null, reason_text: '' }).then(function (j) {
     var run = j && (j.run || j) || {}; SEPR.run = { id: run.id, order_numbers: lista(run.order_numbers).length ? run.order_numbers : nums, customer: run.customer || '', status: run.status || 'separando', started_at: run.started_at || new Date().toISOString() };
-    guardarRunDo(SEPR.cod, SEPR.run); var n1 = lista(SEPR.run.order_numbers).length; sairDoPerfil((n1 > 1 ? 'Pedidos ' : 'Pedido ') + lista(SEPR.run.order_numbers).join(', ') + (n1 > 1 ? ' iniciados · ' : ' iniciado · ') + (SEPR.w.name || ''));   // o pedido já vem impresso: não abre a folha
+    guardarRunDo(SEPR.cod, SEPR.run); SEPR.prev = null; SEPR.peds = ''; SEPR.itens = []; guardarSep(); sepFolhaItens(); var n1 = lista(SEPR.run.order_numbers).length; F.toast((n1 > 1 ? 'Pedidos ' : 'Pedido ') + lista(SEPR.run.order_numbers).join(', ') + (n1 > 1 ? ' iniciados · ' : ' iniciado · ') + (SEPR.w.name || ''));   // o pedido já vem impresso: não abre a folha
   }).catch(function (e) { F.toast(e.message || 'Não consegui iniciar'); }).then(function () { SEPR.oc = false; desenhar(); });
 }
 /** Folha de separação (a mesma da Impressão): abre junto ao iniciar e guarda os itens para o motivo da parada. */
@@ -289,7 +289,9 @@ function sepTransicao(acao) {
       var quem = SEPR.w && SEPR.w.name ? ' · ' + SEPR.w.name : '', np = lista(r.order_numbers).length, ped = (np > 1 ? 'Pedidos ' : 'Pedido ') + lista(r.order_numbers).join(', ');
       if (acao === 'concluir' || acao === 'cancelar') guardarRunDo(SEPR.cod, null);
       else { r.status = acao === 'pausar' ? 'parado' : 'separando'; r.reason_code = corpo.reason_code; r.reason_text = corpo.reason_text; guardarRunDo(SEPR.cod, r); }
-      sairDoPerfil(ped + ' ' + (np > 1 ? { concluir: 'foram para conferência', cancelar: 'cancelados', pausar: 'parados', retomar: 'retomados' } : { concluir: 'foi para conferência', cancelar: 'cancelado', pausar: 'parado', retomar: 'retomado' })[acao] + quem);
+      if (acao === 'concluir' || acao === 'cancelar') { SEPR.run = null; SEPR.itens = []; } SEPR.pausa = null; guardarSep(); desenhar();
+      setTimeout(function () { var p = document.getElementById('sPed'); if (p) p.focus(); }, 60);
+      F.toast(ped + ' ' + (np > 1 ? { concluir: 'foram para conferência', cancelar: 'cancelados', pausar: 'parados', retomar: 'retomados' } : { concluir: 'foi para conferência', cancelar: 'cancelado', pausar: 'parado', retomar: 'retomado' })[acao] + quem);
       if (S.aba === 'gestao') carregar(true);
     }).catch(function (e) { F.toast(e.message || 'Não deu certo'); });
   };
@@ -369,7 +371,10 @@ document.addEventListener('click', function (ev) {
   if (t.hasAttribute('data-run')) { abrirRun(t.getAttribute('data-run')); return; }
   S.per = t.getAttribute('data-per'); X.lembrar('sep_per', S.per); if (S.per === 'pers' && !S.de) { var p = periodo(); S.de = X.iso(new Date(X.de(X.hoje()).getTime() - 6 * 864e5)); S.ate = X.hoje(); } desenhar(); carregar(true);
 });
-document.addEventListener('input', function (ev) { if (ev.target.id === 'sBusca') { S.busca = ev.target.value; X.manter(desenhar); } if (ev.target.id && ev.target.id.indexOf('obs_') === 0) S.obs[ev.target.id.slice(4)] = ev.target.value; });
+document.addEventListener('input', function (ev) {
+  if (ev.target.id === 'wCod' || ev.target.id === 'sCod' || ev.target.id === 'sPed') { var lim = ev.target.id === 'sPed' ? ev.target.value.replace(/[^0-9 ,]/g, '') : ev.target.value.replace(/\D/g, ''); if (lim !== ev.target.value) ev.target.value = lim; }
+  if (ev.target.id === 'wNome') S.wNome = ev.target.value; if (ev.target.id === 'wCod') S.wCod = ev.target.value;
+  if (ev.target.id === 'sBusca') { S.busca = ev.target.value; X.manter(desenhar); } if (ev.target.id && ev.target.id.indexOf('obs_') === 0) S.obs[ev.target.id.slice(4)] = ev.target.value; });
 function depois(msg) { if (msg) F.toast(msg); carregar(true); }
 document.addEventListener('click', function (ev) {
   var t = ev.target.closest ? ev.target.closest('[data-fechar],[data-travar],[data-tirarw],#wAdd,[data-m]') : null; if (!t || t.disabled) return;
@@ -392,7 +397,7 @@ document.addEventListener('click', function (ev) {
   }
   if (t.id === 'wAdd') {
     var nome = X.val('wNome').trim(), codw = X.val('wCod').trim(); if (!nome || !codw) { F.toast('Preencha o nome e o código'); return; }
-    t.disabled = true; X.enviar('POST', '/separation/workers', { id: null, name: nome, code: codw }).then(function () { depois('Separador adicionado'); }, function (e) { t.disabled = false; F.toast(e.message); });
+    t.disabled = true; X.enviar('POST', '/separation/workers', { id: null, name: nome, code: codw }).then(function () { S.wNome = ''; S.wCod = ''; depois('Separador adicionado'); }, function (e) { t.disabled = false; F.toast(e.message); });
   }
 });
 document.addEventListener('change', function (ev) {
