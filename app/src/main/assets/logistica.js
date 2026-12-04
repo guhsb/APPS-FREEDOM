@@ -874,22 +874,75 @@ var LG = (function () {
   // =====================================================================
   var ETAPAS = { imprimir: ['Para imprimir', 'ro'], travado: ['Item parado', 'ro'], impresso: ['Impresso', 'az'], conferencia: ['Em conferência', 'la'], conferido: ['Conferido', 'vi'], faturado: ['Faturado', 'vd'] };
   var GRUPOS_ET = { imprimir: ['imprimir', 'travado'], impresso: ['impresso'], fim: ['conferencia', 'conferido', 'faturado'] };
+  function itemC(i) { return [i.code, i.description, i.quantity, i.unit, i.location || '', i.barcode || '', F.n(i.price), F.n(i.total)]; }
   function compactarImp(j) {   // guarda só o necessário (os faturados sem os itens) para caber no aparelho
     return { em: Date.now(), blocks: lista(j && j.blocks), releases: lista(j && j.releases), groups: lista(j && j.groups), orders: lista(j && j.orders).map(function (o) {
       var aberto = o.stage !== 'faturado';
       return { n: String(o.number), dt: o.date, h: o.time, st: o.stage, sts: o.status, tp: o.type, cli: o.customer, cod: String(o.customer_code || ''), cid: o.city, uf: o.uf, rede: o.network, emp: o.company, vend: o.seller, conf: o.conference,
-        v: F.n(o.total), nit: lista(o.items).length, troca: lista(o.exchanges).length, bloq: lista(o.blocked_by), so: !!o.alone, obs: o.observation || '', oc: o.oc || '', ent: o.delivery,
-        it: aberto ? lista(o.items).map(function (i) { return [i.code, i.description, i.quantity, i.unit, i.location || '']; }) : null,
-        tr: aberto ? lista(o.exchanges).map(function (i) { return [i.code, i.description, i.quantity, i.unit, i.location || '']; }) : null };
+        v: F.n(o.total), nit: lista(o.items).length, troca: lista(o.exchanges).length, bloq: lista(o.blocked_by), so: !!o.alone, obs: o.observation || '', oc: o.oc || '', ent: o.delivery, car: o.carrier || '', rel: lista(o.related_printed),
+        it: aberto ? lista(o.items).map(itemC) : null,
+        tr: aberto ? lista(o.exchanges).map(itemC) : null };
     }) };
   }
+  // Guarda a lista fora do cache comum (que só fica com as 40 telas mais recentes e some quando enche):
+  // localStorage para abrir na hora; IndexedDB de reserva quando o localStorage não comporta.
+  var IMP_K = 'imp_lista_v2';
+  function idbImp(modo, valor) {
+    return new Promise(function (ok) {
+      try {
+        var r = indexedDB.open('freedom_imp', 1);
+        r.onupgradeneeded = function () { r.result.createObjectStore('c'); };
+        r.onerror = function () { ok(null); };
+        r.onsuccess = function () {
+          try {
+            var t = r.result.transaction('c', modo === 'ler' ? 'readonly' : 'readwrite'), o = t.objectStore('c');
+            if (modo === 'ler') { var g = o.get('imp'); g.onsuccess = function () { ok(g.result || null); }; g.onerror = function () { ok(null); }; }
+            else { o.put(valor, 'imp'); t.oncomplete = function () { ok(true); }; t.onerror = function () { ok(null); }; }
+          } catch (e) { ok(null); }
+        };
+      } catch (e) { ok(null); }
+    });
+  }
+  function impGuardar(d) {
+    var txt; try { txt = JSON.stringify(d); } catch (e) { return; }
+    idbImp('gravar', txt);
+    try { localStorage.removeItem('dc_imp'); } catch (e) { }
+    try { localStorage.setItem(IMP_K, txt); } catch (e) {
+      // sem espaço: libera as telas antigas do cache comum e tenta de novo
+      try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf('dc_') === 0) localStorage.removeItem(k); }); localStorage.removeItem('dcidx'); localStorage.setItem(IMP_K, txt); }
+      catch (x) { try { localStorage.removeItem(IMP_K); } catch (y) { } }
+    }
+  }
+  function impGuardado() { try { var t = localStorage.getItem(IMP_K); return t ? JSON.parse(t) : null; } catch (e) { return null; } }
+  function impNaTela() { return window.aba === 'imp'; }
   function carregarImp(forcar) {
     var s = st('imp'); if (s._c && !forcar) return;
-    if (!s.d) { var c = X.cache('imp'); if (c && c.d) s.d = c.d; }
-    s._c = true; s._e = null; redesenhar();
-    return X.get('/logistics/printing/orders').then(function (j) { s.d = compactarImp(j); try { X.cache('imp', s.d); } catch (e) { } })
-      .catch(function (e) { s._e = e.message || 'Não consegui carregar'; }).then(function () { s._c = false; redesenhar(); });
+    if (!s.d) s.d = impGuardado();
+    if (!s.d && !s._idb) { s._idb = true; idbImp('ler').then(function (t) { if (t && !st('imp').d) { try { st('imp').d = JSON.parse(t); } catch (e) { } if (impNaTela()) redesenhar(); } }); }
+    s._c = true; s._e = null; if (impNaTela()) redesenhar();
+    var seq = s._seq = (s._seq || 0) + 1;
+    return ((forcar ? null : impPegarVoo()) || impBuscar())
+      .then(function (j) { if (seq !== s._seq) return; s.d = compactarImp(j); impGuardar(s.d); })
+      .catch(function (e) { s._e = e.message || 'Não consegui carregar'; }).then(function () { if (seq !== s._seq) return; s._c = false; impVoo(null); if (impNaTela()) redesenhar(); });
   }
+  // A busca leva ~40 s. Se a pessoa sai da Logística e volta antes disso, a tela nova "pega carona" na busca que já
+  // estava em andamento (o app entrega a resposta para a tela de painel aberta) em vez de começar outra do zero.
+  function impVoo(v) { try { if (v) localStorage.setItem('imp_voo', JSON.stringify(v)); else localStorage.removeItem('imp_voo'); } catch (e) { } }
+  function impBuscar() { var p = X.get('/logistics/printing/orders'); impVoo({ id: F._req, t: Date.now() }); return p; }
+  function impPegarVoo() {
+    var v = null; try { v = JSON.parse(localStorage.getItem('imp_voo') || 'null'); } catch (e) { }
+    var idade = v ? Date.now() - v.t : 1e9;
+    if (!v || idade > 70000 || F._pend[v.id]) return null;
+    return new Promise(function (ok, falha) {
+      var fim = setTimeout(function () { delete F._pend[v.id]; ok(null); }, Math.max(5000, 80000 - idade));
+      F._pend[v.id] = function (r) { clearTimeout(fim); ok(r); };
+    }).then(function (r) {
+      if (r && r.status === 200) return r.json || {};
+      return impBuscar();   // a resposta se perdeu ou deu erro: busca de novo
+    });
+  }
+  /** Chamado quando a Logística abre: já busca a impressão por trás, para a aba abrir pronta. */
+  function preImp() { var s = st('imp'); if (!s.d) s.d = impGuardado(); if (!s._c && (!s.d || Date.now() - (s.d.em || 0) > 60000)) carregarImp(); }
   function pedImp(n) { var d = st('imp').d; return d ? d.orders.filter(function (o) { return o.n === String(n); })[0] : null; }
   function grupoDe(n) {   // grupos de transporte: aceita [números] ou { order_numbers: [...] }
     var d = st('imp').d; if (!d) return null;
@@ -909,10 +962,10 @@ var LG = (function () {
   function diasDe(o) { return o.dt ? X.idade(o.dt) : 0; }
   function telaImp() {
     var s = st('imp'); s.sub = s.sub || 'dash'; s.et = s.et || 'imprimir'; s.marc = s.marc || {}; if (s.juntar == null) s.juntar = true;
-    if (!s.d && !s._c) carregarImp();
+    if (!s._c && (!s.d || Date.now() - (s.d.em || 0) > 120000)) carregarImp();   // abre com a última lista e atualiza por trás
     var h = '<div class="seg"><b data-act="impSub" data-v="dash"' + (s.sub === 'dash' ? ' class="on"' : '') + '>Painel geral</b><b data-act="impSub" data-v="lista"' + (s.sub === 'lista' ? ' class="on"' : '') + '>Pedidos</b></div>';
     if (s._e) h += '<div class="aviso">' + F.ic('alerta') + '<span>' + F.esc(s._e) + '</span></div>';
-    if (!s.d) return h + X.carregando('Carregando os pedidos… o site leva uns 40 segundos');
+    if (!s.d) return h + X.carregando('Buscando os pedidos no site pela primeira vez… (uns 40 segundos; das próximas vezes abre na hora)');
     h += '<p class="cs" style="margin:-2px 0 10px">' + (s._c ? 'Atualizando… ' : '') + 'Dados do WMC · lista de ' + X.dh(s.d.em) + ' · últimos 15 dias para pedidos fechados</p>';
     return h + (s.sub === 'dash' ? impPainel(s) : impLista(s));
   }
@@ -1045,9 +1098,9 @@ var LG = (function () {
     var l = itens.slice().sort(function (a, b) { return Number(!a.location) - Number(!b.location) || String(a.location || '').localeCompare(String(b.location || ''), 'pt-BR', { numeric: true }) || String(a.description).localeCompare(String(b.description), 'pt-BR'); });
     return '<section><h3>' + F.esc(titulo) + '</h3><table><thead><tr><th></th><th>Localização</th><th>Código</th><th>Descrição</th><th>Cód. barras</th><th>Qtde</th><th>Preço un.</th><th>Total</th></tr></thead><tbody>' +
       l.map(function (i) { return '<tr><td class="ck"></td><td>' + F.esc(i.location || '') + '</td><td>' + F.esc(i.code) + '</td><td>' + F.esc(i.description) + '</td><td>' + F.esc(i.barcode || '') + '</td><td>' + F.esc(i.quantity) + ' ' + F.esc(i.unit || '') + '</td><td>' + F.brl(i.price) + '</td><td>' + F.brl(i.total) + '</td></tr>'; }).join('') +
-      '</tbody></table><p>' + l.length + ' itens · ' + l.reduce(function (x, i) { return x + F.n(i.quantity); }, 0) + ' unidades</p></section>';
+      '</tbody></table><p>' + l.length + ' itens · ' + l.reduce(function (x, i) { return x + F.n(i.quantity); }, 0) + ' unidades · Valor total: <b>' + F.brl(l.reduce(function (x, i) { return x + F.n(i.total); }, 0)) + '</b></p></section>';
   }
-  function folhas(grupos, quando) {
+  function folhas(grupos, quando, rodape) {
     var etq = { imprimir: 'Para imprimir', impresso: 'Impresso', travado: 'Item parado', conferencia: 'Em conferência', conferido: 'Conferido', faturado: 'Faturado' };
     return grupos.map(function (g) {
       return g.map(function (t, n) {
@@ -1064,30 +1117,79 @@ var LG = (function () {
           '<div><span><b>Data:</b> ' + F.dataBR(t.date) + ' ' + F.esc(t.time || '') + '</span><span><b>Tipo:</b> ' + F.esc(t.type || '') + '</span>' + (t.delivery ? '<span><b>Entrega:</b> ' + F.dataBR(t.delivery) + '</span>' : '') + (t.oc ? '<span><b>OC:</b> ' + F.esc(t.oc) + '</span>' : '') + (t.carrier ? '<span><b>Transportadora:</b> ' + F.esc(t.carrier) + '</span>' : '') + '</div></div>' +
           (t.observation && t.observation !== t.oc ? '<p class="fObs"><b>Obs.:</b> ' + F.esc(t.observation) + '</p>' : '') +
           folhaItens('Pedido ' + t.number, lista(t.items)) + folhaItens('TROCA DO PEDIDO ' + t.number + ' · SEPARAR TAMBÉM (não cobrado)', lista(t.exchanges)) +
-          '<div class="fAss">Separado por: ____________________&nbsp;&nbsp;Data: __________</div><footer>Impresso em ' + F.esc(quando) + ' · Estado do WMC consultado no momento da impressão</footer></section>';
+          '<div class="fAss">Separado por: ____________________&nbsp;&nbsp;Data: __________</div><footer>Impresso em ' + F.esc(quando) + ' · ' + F.esc(rodape || 'Estado do WMC consultado no momento da impressão') + '</footer></section>';
       }).join('');
     }).join('');
   }
+  /** Pedidos preparados já aparecem em "Impresso" na hora; a lista do site confirma por trás (leva ~40 s). */
+  function impMarcarImpressos(grupos) {
+    var s = st('imp'), nums = {}, n = 0; grupos.forEach(function (g) { g.forEach(function (t) { nums[String(t.number)] = 1; }); });
+    s.marc = {};
+    if (s.d) { s.d.orders.forEach(function (o) { if (nums[o.n] && (o.st === 'imprimir' || o.st === 'travado')) { o.st = 'impresso'; n++; } }); impGuardar(s.d); }
+    if (n) F.toast(n + ' pedido' + (n > 1 ? 's foram' : ' foi') + ' para Impresso');
+    carregarImp(true);
+  }
+  // ---- imprimir: as folhas saem na hora com a lista que o app já tem; o site confirma por trás ----
+  // (o site leva vários segundos para "preparar"; antes a pessoa esperava isso para ver e imprimir)
+  function itemObj(i) { return { code: i[0], description: i[1], quantity: i[2], unit: i[3], location: i[4], barcode: i[5], price: i[6], total: i[7] }; }
+  function ticketDe(o) {
+    return { number: o.n, stage: o.st, alone: o.so, type: o.tp, company: o.emp, related_printed: o.rel || [], customer: o.cli, customer_code: o.cod, city: o.cid, uf: o.uf, network: o.rede,
+      seller: o.vend, date: o.dt, time: o.h, delivery: o.ent, oc: o.oc, carrier: o.car, observation: o.obs, items: lista(o.it).map(itemObj), exchanges: lista(o.tr).map(itemObj) };
+  }
+  /** Monta as folhas com os dados do app, se der para confiar: lista recente, todos os pedidos achados, sem item bloqueado. */
+  function gruposLocais(nums) {
+    var d = st('imp').d; if (!d || Date.now() - (d.em || 0) > 15 * 60000) return null;
+    var ps = nums.map(pedImp); if (ps.some(function (o) { return !o || !o.it || o.bloq.length || o.it.some(function (i) { return i.length < 8; }); })) return null;
+    var g = {}, ordem = [];
+    ps.forEach(function (o) { var k = o.so ? 'so:' + o.n : 'c:' + o.cod; if (!g[k]) { g[k] = []; ordem.push(k); } g[k].push(o); });
+    return ordem.map(function (k) { return g[k].sort(function (a, b) { return (a.dt + a.h) < (b.dt + b.h) ? -1 : 1; }).map(ticketDe); });
+  }
+  function assinatura(t) { return lista(t.items).concat(lista(t.exchanges)).map(function (i) { return i.code + ':' + F.n(i.quantity); }).sort().join(','); }
+  function abrirFolhas(grupos, quando, aviso, rodape) {
+    var velho = document.getElementById('folhas'); if (velho) velho.remove();
+    var ov = document.createElement('div'); ov.id = 'folhas'; ov.className = 'folhasOv';
+    var nf = grupos.reduce(function (x, g) { return x + g.length; }, 0);
+    ov.innerHTML = '<div class="fTopo"><b>' + nf + ' folha' + (nf > 1 ? 's' : '') + ' de separação</b><span id="fEstado" class="cs" style="margin:0">' + (aviso || '') + '</span><span style="flex:1"></span><button class="btn cl mini" id="fFechar">Fechar</button><button class="btn ro mini" id="fImprimir">Imprimir</button></div><div class="fPags">' + folhas(grupos, quando, rodape) + '</div>';
+    document.body.appendChild(ov); document.documentElement.classList.add('comFolhas');
+    document.getElementById('fFechar').onclick = function () { ov.remove(); document.documentElement.classList.remove('comFolhas'); };
+    return ov;
+  }
+  function imprimirJa(titulo) { try { if (window.App && App.imprimir) App.imprimir(titulo); else window.print(); } catch (e) { window.print(); } }
   function impFolhas(modo) {
     var s = st('imp'), nums = Object.keys(s.marc); if (!nums.length) return;
-    var b = document.querySelector('[data-act="impFolhas"][data-v="' + modo + '"]'); if (b) { b.disabled = true; b.textContent = 'Preparando…'; }
+    var quando = new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }), locais = gruposLocais(nums), impresso = false, oficiais = null;
+    var b = document.querySelector('[data-act="impFolhas"][data-v="' + modo + '"]'); if (b && !locais) { b.disabled = true; b.textContent = 'Preparando as folhas…'; }
+    var agrupar = function () {   // depois de imprimir e do site confirmar: grupos com mais de um pedido viram grupo de transporte (igual ao site)
+      if (!impresso || !oficiais) return;
+      var gs = oficiais.filter(function (g) { return g.length > 1 && g.every(function (x) { return !x.alone; }); }); if (!gs.length) return;
+      Promise.all(gs.map(function (g) { return X.enviar('POST', '/logistics/printing/groups', { order_numbers: g.map(function (x) { return x.number; }) }); })).then(function () { impDepois(''); }, function (e) { F.toast(e.message || 'Falha ao agrupar pedidos'); });
+    };
+    var ligar = function (ov) { ov.querySelector('#fImprimir').onclick = function () { imprimirJa('Separacao_' + nums[0]); impresso = true; setTimeout(agrupar, 800); }; };
+    if (locais) {   // na hora, sem esperar o site
+      ligar(abrirFolhas(locais, quando, 'Registrando no site…', 'Estado do WMC da lista de ' + X.dh(st('imp').d.em) + ' · conferido com o site ao imprimir'));
+      if (modo === 'imprimir') setTimeout(function () { imprimirJa('Separacao_' + nums[0]); impresso = true; }, 60);
+    }
     X.enviar('POST', '/logistics/printing/prepare', { order_numbers: nums, join_open_orders: !!s.juntar, excluded_networks: s.semRede ? [s.semRede] : [] }).then(function (r) {
-      var grupos = lista(r && r.groups).filter(function (g) { return g && g.length; }), quando = new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
-      if (!grupos.length) { F.toast('Nenhum pedido disponível para imprimir'); return; }
-      var ov = document.createElement('div'); ov.id = 'folhas'; ov.className = 'folhasOv';
-      var nf = grupos.reduce(function (x, g) { return x + g.length; }, 0);
-      ov.innerHTML = '<div class="fTopo"><b>' + nf + ' folha' + (nf > 1 ? 's' : '') + ' de separação</b><span style="flex:1"></span><button class="btn cl mini" id="fFechar">Fechar</button><button class="btn ro mini" id="fImprimir">Imprimir</button></div><div class="fPags">' + folhas(grupos, quando) + '</div>';
-      document.body.appendChild(ov); document.documentElement.classList.add('comFolhas');
-      var agrupar = function () {   // depois de imprimir: grupos com mais de um pedido viram grupo de transporte (igual ao site)
-        var gs = grupos.filter(function (g) { return g.length > 1 && g.every(function (x) { return !x.alone; }); });
-        Promise.all(gs.map(function (g) { return X.enviar('POST', '/logistics/printing/groups', { order_numbers: g.map(function (x) { return x.number; }) }); })).then(function () { s.marc = {}; impDepois(''); }, function (e) { F.toast(e.message || 'Falha ao agrupar pedidos'); });
-      };
-      var imprimir = function () { try { if (window.App && App.imprimir) App.imprimir('Separacao_' + nums[0]); else window.print(); } catch (e) { window.print(); } setTimeout(agrupar, 800); };
-      document.getElementById('fFechar').onclick = function () { ov.remove(); document.documentElement.classList.remove('comFolhas'); };
-      document.getElementById('fImprimir').onclick = imprimir;
-      if (modo === 'imprimir') setTimeout(imprimir, 300);
-    }).catch(function (e) { F.toast(e.message || 'Não consegui preparar as folhas'); }).then(function () { redesenhar(); });
+      var grupos = lista(r && r.groups).filter(function (g) { return g && g.length; });
+      if (!grupos.length) { var e0 = document.getElementById('fEstado'); if (e0) e0.textContent = ''; F.toast('Nenhum pedido disponível para imprimir'); return; }
+      oficiais = grupos; impMarcarImpressos(grupos);
+      if (!locais) { ligar(abrirFolhas(grupos, quando)); if (modo === 'imprimir') { setTimeout(function () { imprimirJa('Separacao_' + nums[0]); impresso = true; agrupar(); }, 60); } return; }
+      // confere com o que já saiu: pedido a mais (juntou outro do cliente) ou itens diferentes no WMC
+      var ja = {}; locais.forEach(function (g) { g.forEach(function (t) { ja[t.number] = assinatura(t); }); });
+      var dif = []; grupos.forEach(function (g) { g.forEach(function (t) { if (ja[String(t.number)] !== assinatura(t)) dif.push(t); }); });
+      var est = document.getElementById('fEstado');
+      if (!dif.length) { if (est) est.textContent = 'Registrado no site'; agrupar(); return; }
+      if (est) est.textContent = 'Registrado no site · ' + dif.length + ' folha' + (dif.length > 1 ? 's mudaram' : ' mudou');
+      var difG = grupos.map(function (g) { return g.filter(function (t) { return dif.indexOf(t) >= 0; }); }).filter(function (g) { return g.length; });
+      X.modal('Folhas atualizadas pelo site', dif.length + ' folha' + (dif.length > 1 ? 's mudaram' : ' mudou') + ' no WMC (' + dif.map(function (t) { return '#' + F.esc(t.number); }).join(', ') + '). Imprima de novo só ' + (dif.length > 1 ? 'essas' : 'essa') + '.', '', [['cancelar', 'Depois', 'cl'], ['impDif', 'Ver e imprimir', 'ro']]);
+      impDifFn = function () { X.fechar(); ligar(abrirFolhas(difG, quando, 'Atualizadas pelo site')); };
+      agrupar();
+    }).catch(function (e) {
+      var est = document.getElementById('fEstado'); if (est) est.textContent = '';
+      F.toast(locais ? 'O site não registrou a impressão: ' + (e.message || 'tente de novo') : (e.message || 'Não consegui preparar as folhas'));
+    }).then(function () { if (b) { b.disabled = false; } redesenhar(); });
   }
+  var impDifFn = null;
 
   // =====================================================================
   // Imagens (PNG) iguais às do site: Standby e Relatório de Pendências
@@ -1249,7 +1351,7 @@ var LG = (function () {
     nfExPed: function () { nfEx('orders'); }, nfExCli: function () { nfEx('customers'); }, nfExTipo: function () { nfEx('order-types'); },
     cfLimpar: function () { var s = st('conf'); s.f = {}; s.pag = 1; carregarConf(); }
   };
-  var MBOT = { cancelar: X.fechar, impOk: function () { if (impOkFn) impOkFn(); }, loteOk: loteOk, loteTirarOk: loteTirarOk, salvarPed: salvarPed, sbRemOk: sbRemOk, sbEnviarOk: sbEnviarOk, relRemOk: relRemOk };
+  var MBOT = { cancelar: X.fechar, impOk: function () { if (impOkFn) impOkFn(); }, impDif: function () { if (impDifFn) impDifFn(); }, loteOk: loteOk, loteTirarOk: loteTirarOk, salvarPed: salvarPed, sbRemOk: sbRemOk, sbEnviarOk: sbEnviarOk, relRemOk: relRemOk };
   var PAG = { vpF: [function () { var s = st('vp'); return { set pag(v) { s.pagF = v; } }; }, redesenhar], pend: [st.bind(null, 'pend'), carregarPend], vp: [st.bind(null, 'vp'), carregarVp], nf: [st.bind(null, 'nf'), carregarNf], conf: [st.bind(null, 'conf'), carregarConf],
     consPed: [function () { var s = st('cons'); return { set pag(v) { s.pagPed = v; } }; }, consPedidos] };
 
@@ -1322,5 +1424,5 @@ var LG = (function () {
     if (aba === 'conf') carregarConf();
     if (aba === 'imp') carregarImp(true);
   }
-  return { ped: telaPed, pend: telaPend, vp: telaVp, cons: telaCons, sb: telaSb, rel: telaRel, fat: telaFat, conf: telaConf, imp: telaImp, folhas: folhas, recarregar: recarregar, S: S, pngDia: pngDia };
+  return { ped: telaPed, pend: telaPend, vp: telaVp, cons: telaCons, sb: telaSb, rel: telaRel, fat: telaFat, conf: telaConf, imp: telaImp, preImp: preImp, folhas: folhas, recarregar: recarregar, S: S, pngDia: pngDia };
 })();

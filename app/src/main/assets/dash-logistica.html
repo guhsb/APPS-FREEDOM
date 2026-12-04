@@ -188,5 +188,7 @@ document.getElementById('btAt').onclick = function () { carregar(true); if (aba 
 window.temaMudou = function (t) { document.documentElement.setAttribute('data-tema', t); };
 F.topoSombra();
 carregar();
+// Impressão: busca por trás logo que a Logística abre (o site leva ~40 s), para a aba já abrir pronta
+setTimeout(function () { if (LG.preImp) LG.preImp(); }, 1500);
 </script>
 </body></html>
