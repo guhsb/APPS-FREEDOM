@@ -8,6 +8,19 @@
 .run{border-top:1px solid var(--ln);padding:10px 0}.run:first-child{border-top:0}.run .t{display:flex;gap:10px;align-items:flex-start;cursor:pointer}.run .t .c{flex:1;min-width:0}.run .t b{font-size:13.5px}.run .t span{display:block;font-size:12px;color:var(--tx3)}.run .t span.bdg{display:inline-block;margin-top:5px}
 .run .hist{background:var(--sf2);border-radius:10px;padding:6px 10px;margin-top:8px;font-size:12.5px}.run .hist div{padding:4px 0;border-top:1px solid var(--ln)}.run .hist div:first-child{border-top:0}
 .fx{display:flex;gap:8px;margin-bottom:10px}.fx input,.fx select{border:1px solid var(--ln);background:var(--sf);color:var(--tx);border-radius:12px;padding:10px 12px;font:inherit;font-size:14px}.fx input{flex:1;min-width:0}
+/* parada com vários itens (tela do separador) */
+.pz{margin-top:12px;border-top:1px solid var(--ln);padding-top:12px}.pzT{font-weight:800;font-size:16px;margin:0 0 2px}
+.pzL{display:flex;flex-direction:column;gap:6px;max-height:46vh;overflow:auto;margin-bottom:8px}
+.pzI{display:flex;gap:10px;align-items:center;border:1px solid var(--ln);border-radius:12px;padding:10px 12px;background:var(--sf);cursor:pointer}
+.pzI input{width:22px;height:22px;margin:0;flex:0 0 22px;accent-color:var(--rosa)}.pzI span{display:flex;flex-direction:column;min-width:0}.pzI b{font-size:14px}.pzI small{font-size:12px;color:var(--tx3)}
+.pzI.on{border-color:var(--rosa);background:var(--rosa-s)}.pzI.outro{border-style:dashed}
+#pTxt{width:100%;box-sizing:border-box;border:1px solid var(--ln2);border-radius:12px;padding:10px;font:inherit;background:var(--sf);color:var(--tx);resize:vertical}
+.pzB{display:grid;grid-template-columns:2fr 1fr;gap:8px;margin-top:8px}
+/* painel do gestor: parados */
+.heroPar .rotulo{font-size:12.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--tx3);margin:0}
+.heroPar .grande{font-size:32px;font-weight:800;letter-spacing:-.5px;color:var(--rosa);font-variant-numeric:tabular-nums;margin:2px 0 8px}
+.heroPar .chips{display:flex;gap:6px;flex-wrap:wrap}.heroPar .chip{border-radius:999px;padding:6px 10px;font-size:12.5px;font-weight:600;background:var(--sf3);color:var(--tx2)}.heroPar .chip.ro{background:var(--rosa-s);color:var(--tx-rosa,#b4235c)}
+.pzMot{display:flex!important;flex-wrap:wrap;gap:4px;margin-top:4px}.pzMot i{display:inline-block;font-style:normal;font-size:11.5px;font-weight:600;border-radius:8px;padding:3px 7px;background:var(--laranja-s);color:var(--tx-laranja,#9a5a06)}.pzMot i.tx{background:var(--sf3);color:var(--tx2)}
 </style>
 </head><body class="dash">
 <div class="topo">
@@ -43,11 +56,71 @@ function carregar(forcar) {
   var d = S.d, junta = function () { if (meu === S.seq) X.manter(desenhar); };
   X.opc('/separation/workers').then(function (r) { if (r && r.workers) { d.workers = lista(r.workers); junta(); } });
   X.opc('/separation/suggestions').then(function (r) { if (r && r.suggestions) { d.sug = lista(r.suggestions); junta(); } });
+  carregarParados();
   X.get('/separation/runs' + X.q({ all: 'true', de: p[0], ate: p[1] })).then(function (r) { d.runs = lista(r && r.runs); d.vazio = false; document.getElementById('aviso').innerHTML = ''; })
     .catch(function (e) { if (meu === S.seq) document.getElementById('aviso').innerHTML = X.erro(e.message || 'Não consegui carregar as separações'); })
     .then(function () { if (meu !== S.seq) return; d.atualizando = false; X.cache(k, d); carregandoAgora = false; document.getElementById('btAt').classList.remove('gira'); X.manter(desenhar); });
 }
 function lista(a) { return Array.isArray(a) ? a : []; }
+/** Pedidos parados agora (últimos 30 dias, fora do período escolhido) + lista da Impressão para valor e nome dos produtos. */
+function carregarParados() {
+  if (S._cp) return; S._cp = true;
+  if (!S.vivos) { var c = X.cache('sep_vivos'); if (c && c.d) S.vivos = c.d; }
+  try { if (window.LG && LG.preImp) LG.preImp(); } catch (e) { }
+  var de = X.iso(new Date(X.de(X.hoje()).getTime() - 29 * 864e5));
+  X.get('/separation/runs' + X.q({ all: 'true', de: de, ate: X.hoje() })).then(function (r) {
+    S.vivos = lista(r && r.runs).filter(function (x) { return x.status === 'parado' || x.status === 'separando'; }); X.cache('sep_vivos', S.vivos);
+  }).catch(function () { }).then(function () { S._cp = false; if (S.aba === 'gestao') X.manter(desenhar); });
+}
+window.aoImpPronto = function () { if (S.aba === 'gestao') X.manter(desenhar); };
+/** Produtos de uma parada: o código + os que vieram no texto ("Itens: A, B"). */
+function codsParada(r) {
+  var c = []; if (r.reason_code && r.reason_code !== 'produto' && r.reason_code !== 'outro') c.push(String(r.reason_code));
+  var m = String(r.reason_text || '').match(/^Itens:\s*([^·]+)/); if (m) m[1].split(',').forEach(function (x) { x = x.trim(); if (x && c.indexOf(x) < 0) c.push(x); });
+  return c;
+}
+/** Motivo da parada em selos: um por produto (com o nome) + o texto. */
+function motivoChips(r) {
+  var ii = infoImp(), nome = function (c) { var i = lista(SEPR.itens).filter(function (x) { return x.code === c; })[0]; return (i && i.description) || ii.prod[c] || ''; };
+  var cs = codsParada(r), tx = textoParada(r); if (!cs.length && !tx) return '';
+  return '<span class="pzMot">' + cs.map(function (c) { var nm = nome(c); return '<i>' + F.esc(c) + (nm ? ' · ' + F.esc(String(nm).slice(0, 30)) : '') + '</i>'; }).join('') + (tx ? '<i class="tx">' + F.esc(tx) + '</i>' : '') + '</span>';
+}
+function textoParada(r) { return String(r.reason_text || '').replace(/^Itens:\s*[^·]+(·\s*)?/, '').replace(/^Outro:\s*/, '').trim(); }
+function infoImp() {
+  var d = window.LG && LG.dadosImp ? LG.dadosImp() : null, ped = {}, prod = {};
+  if (d) d.orders.forEach(function (o) { ped[o.n] = o; lista(o.it).concat(lista(o.tr)).forEach(function (i) { if (!prod[i[0]]) prod[i[0]] = i[1]; }); });
+  lista(S.d && S.d.sug).forEach(function (g) { if (g.description && !prod[g.code]) prod[g.code] = g.description; });
+  return { ped: ped, prod: prod, tem: !!d };
+}
+function desdeTxt(iso) { if (!iso) return ''; var m = (Date.now() - new Date(iso).getTime()) / 60000; if (m < 60) return Math.max(1, Math.round(m)) + ' min'; if (m < 1440) return Math.floor(m / 60) + 'h ' + Math.round(m % 60) + 'min'; return Math.floor(m / 1440) + ' dia' + (m >= 2880 ? 's' : ''); }
+/** Painel de pedidos parados: quantos, quanto vale, há quanto tempo, quais produtos param mais e a lista. */
+function cardParados(runs) {
+  var vivos = S.vivos || runs, par = vivos.filter(function (r) { return r.status === 'parado'; }), ii = infoImp();
+  var valor = function (r) { return lista(r.order_numbers).reduce(function (x, nn) { var o = ii.ped[String(nn)]; return x + (o ? o.v : 0); }, 0); };
+  var quando = function (r) { return r.paused_at || r.updated_at || r.started_at; };
+  par.sort(function (a, b) { return String(quando(a)) < String(quando(b)) ? -1 : 1; });
+  var nPed = par.reduce(function (x, r) { return x + lista(r.order_numbers).length; }, 0), tot = par.reduce(function (x, r) { return x + valor(r); }, 0);
+  var h = '<div class="sec"><h2>Pedidos parados agora</h2><span>' + (S._cp ? 'atualizando…' : 'últimos 30 dias') + '</span></div>';
+  if (!par.length) return h + '<div class="card"><div class="vazio2">Nenhum pedido parado agora.</div></div>';
+  h += '<div class="card heroPar"><p class="rotulo">Parado agora</p><div class="grande">' + (ii.tem ? F.brl(tot) : X.int(nPed) + ' pedido' + (nPed > 1 ? 's' : '')) + '</div>' +
+    '<div class="chips"><span class="chip ro">' + X.int(nPed) + ' pedido' + (nPed > 1 ? 's' : '') + ' · ' + X.int(par.length) + ' separaç' + (par.length > 1 ? 'ões' : 'ão') + '</span><span class="chip">mais antigo: ' + desdeTxt(quando(par[0])) + ' parado</span>' + (ii.tem ? '' : '<span class="chip">valores chegando…</span>') + '</div></div>';
+  // produtos que param os pedidos
+  var pr = {}, outros = [];
+  par.forEach(function (r) { var cs = codsParada(r); if (!cs.length) outros.push(r); cs.forEach(function (c) { pr[c] = pr[c] || { r: 0, p: 0, v: 0 }; pr[c].r++; pr[c].p += lista(r.order_numbers).length; pr[c].v += valor(r); }); });
+  var pl = Object.keys(pr).map(function (c) { return [c, pr[c]]; }).sort(function (a, b) { return b[1].p - a[1].p || b[1].v - a[1].v; });
+  if (pl.length) h += X.card('Produtos que estão parando os pedidos', 'Do que mais segura para o que menos', pl.slice(0, S.prTodos ? 100 : 8).map(function (x) {
+    return '<div class="lin"><div class="c"><b>' + F.esc(x[0]) + (ii.prod[x[0]] ? ' · ' + F.esc(ii.prod[x[0]]) : '') + '</b><span>' + X.int(x[1].p) + ' pedido' + (x[1].p > 1 ? 's' : '') + ' parado' + (x[1].p > 1 ? 's' : '') + (ii.tem ? ' · ' + X.k(x[1].v) : '') + '</span></div><button class="btn ro mini" data-travar="' + F.esc(x[0]) + '">Travar item</button></div>';
+  }).join('') + (pl.length > 8 ? '<button class="mais" id="prTodos">' + (S.prTodos ? 'Mostrar menos' : 'Ver todos (' + pl.length + ')') + '</button>' : '') + (outros.length ? '<p class="cs" style="margin:8px 0 0">+ ' + outros.length + ' parada' + (outros.length > 1 ? 's' : '') + ' por outro motivo (veja na lista abaixo)</p>' : ''));
+  // lista dos parados, do mais antigo
+  h += X.card('Quais pedidos estão parados', 'Do mais antigo · toque para ver o histórico e finalizar', par.map(function (r) {
+    var cs = codsParada(r), tx = textoParada(r), v = valor(r);
+    return '<div class="run"><div class="t" data-run="' + F.esc(r.id) + '"><div class="c"><b>' + lista(r.order_numbers).map(function (x) { return '#' + F.esc(x); }).join(', ') + ' · ' + F.esc(r.customer || (ii.ped[String(lista(r.order_numbers)[0])] || {}).cli || '') + '</b>' +
+      '<span>' + F.esc(r.worker_name || '—') + ' · parado há ' + desdeTxt(quando(r)) + '</span>' +
+      '<span class="pzMot">' + cs.map(function (c) { return '<i>' + F.esc(c) + (ii.prod[c] ? ' · ' + F.esc(String(ii.prod[c]).slice(0, 30)) : '') + '</i>'; }).join('') + (tx ? '<i class="tx">' + F.esc(tx) + '</i>' : '') + '</span></div>' +
+      '<div class="v" style="text-align:right;font-weight:800;white-space:nowrap">' + (v ? F.brl(v) : '') + '</div></div>' + (S.ab[r.id] ? linhaRun(r).replace(/^<div class="run"><div class="t"[\s\S]*?<\/div><\/div>/, '').slice(0, -6) : '') + '</div>';
+  }).join(''));
+  return h;
+}
 function minutos(m) { m = n(m); if (!m) return '—'; if (m < 60) return Math.round(m) + ' min'; return Math.floor(m / 60) + 'h ' + Math.round(m % 60) + 'min'; }
 function dur(r) { if (r.active_minutes != null) return n(r.active_minutes); if (r.started_at && r.ended_at) return (new Date(r.ended_at) - new Date(r.started_at)) / 60000; return 0; }
 function desenhar() {
@@ -65,13 +138,14 @@ function desenharGestao(topo) {
   if (!S.d) { document.getElementById('c').innerHTML = h + X.carregando('Carregando as separações…'); return; }
   if (S.d.atualizando) h += '<p class="cs" style="margin:-4px 0 10px">Atualizando as separações…</p>';
   if (S.d.acesso && S.d.acesso.allowed === false) { document.getElementById('c').innerHTML = h + '<div class="vazio">Só os responsáveis marcados abrem o Painel de gestão.<br><small>Quem marca é o Admin › Separação.</small></div>'; return; }
-  var runs = S.d.runs, ativos = runs.filter(function (r) { return r.status === 'separando'; }), parados = runs.filter(function (r) { return r.status === 'parado'; }), conf = runs.filter(function (r) { return r.status === 'conferencia'; });
+  var runs = S.d.runs, ativos = runs.filter(function (r) { return r.status === 'separando'; }), parados = (S.vivos || runs).filter(function (r) { return r.status === 'parado'; }), conf = runs.filter(function (r) { return r.status === 'conferencia'; });
   var peds = conf.reduce(function (x, r) { return x + lista(r.order_numbers).length; }, 0), itens = conf.reduce(function (x, r) { return x + n(r.item_count || r.items_count || r.units); }, 0);
   var paradas = runs.reduce(function (x, r) { return x + n(r.pause_count); }, 0), tm = conf.length ? conf.reduce(function (x, r) { return x + dur(r); }, 0) / conf.length : 0;
   h += X.k4([['Em separação', X.int(ativos.length), 'agora', ativos.length ? 'pos' : ''], ['Parados', X.int(parados.length), 'esperando', parados.length ? 'neg' : ''], ['Foram para conferência', X.int(conf.length), 'no período'], ['Pedidos concluídos', X.int(peds), itens ? X.int(itens) + ' itens' : ''], ['Paradas no período', X.int(paradas), ''], ['Tempo médio', minutos(tm), 'por separação']]);
   // agora: em separação e parados
-  var vivos = ativos.concat(parados);
-  h += X.card('Em separação e parados', vivos.length ? 'Agora no estoque' : '', vivos.length ? vivos.map(linhaRun).join('') : '<div class="vazio2">Ninguém separando agora.</div>');
+  h += cardParados(runs);
+  var ag = (S.vivos || runs).filter(function (r) { return r.status === 'separando'; });
+  h += X.card('Em separação agora', ag.length ? ag.length + ' no estoque' : '', ag.length ? ag.map(linhaRun).join('') : '<div class="vazio2">Ninguém separando agora.</div>');
   // produção por separador
   var pw = {}; conf.forEach(function (r) { var k = r.worker_name || '—'; pw[k] = pw[k] || { p: 0, s: 0, m: 0, i: 0 }; pw[k].s++; pw[k].p += lista(r.order_numbers).length; pw[k].m += dur(r); pw[k].i += n(r.item_count || r.items_count || r.units); });
   var pl = Object.keys(pw).map(function (k) { return [k, pw[k]]; }).sort(function (a, b) { return b[1].p - a[1].p; });
@@ -114,13 +188,18 @@ function telaSeparador() {
   } else {
     var e = ST[r.status] || [r.status || '', ''];
     h += '<div class="card"><div style="display:flex;align-items:flex-start;gap:10px"><div style="flex:1"><p class="ct" style="margin:0">Pedido ' + lista(r.order_numbers).map(function (x) { return '#' + F.esc(x); }).join(', ') + '</p><p class="cs" style="margin:2px 0 0">' + F.esc(r.customer || '') + ' · início ' + X.dh(r.started_at || new Date().toISOString()) + '</p>' +
-      '<span class="bdg ' + e[1] + '">' + e[0] + '</span>' + (r.reason_code || r.reason_text ? '<span class="bdg la">' + F.esc([r.reason_code, r.reason_text].filter(Boolean).join(' · ')) + '</span>' : '') + '</div>' +
+      '<span class="bdg ' + e[1] + '">' + e[0] + '</span>' + (r.status === 'parado' ? motivoChips(r) : '') + '</div>' +
       '<button class="btn cl mini" id="sFolha">Folha</button></div>';
     if (SEPR.pausa) {
-      h += '<div class="hist" style="margin-top:10px"><b>Por que parou?</b><div style="display:flex;gap:8px;margin:8px 0;flex-wrap:wrap"><select id="pTipo" style="border:1px solid var(--ln);border-radius:10px;padding:8px;background:var(--sf);color:var(--tx)">' + X.opcoes([['produto', 'Produto'], ['outro', 'Outro motivo']], SEPR.pausa.tipo) + '</select>' +
-        (SEPR.pausa.tipo === 'produto' ? '<select id="pProd" style="flex:1;min-width:160px;border:1px solid var(--ln);border-radius:10px;padding:8px;background:var(--sf);color:var(--tx)">' + X.opcoes(SEPR.itens.map(function (i) { return [i.code, i.code + ' · ' + i.description]; }), SEPR.pausa.prod, 'Selecione o produto') + '</select>' : '') + '</div>' +
-        '<input id="pTxt" value="' + F.esc(SEPR.pausa.txt || '') + '" placeholder="' + (SEPR.pausa.tipo === 'outro' ? 'Motivo (obrigatório)' : 'Detalhe (opcional)') + '" style="width:100%;box-sizing:border-box;border:1px solid var(--ln);border-radius:10px;padding:8px;background:var(--sf);color:var(--tx)">' +
-        '<div style="display:flex;gap:8px;margin-top:8px"><button class="btn ro mini" data-tr="pausar">Salvar parada</button><button class="btn cl mini" id="pVoltar">Voltar</button></div></div>';
+      // marca um ou vários itens que faltaram e/ou "Outro motivo" com texto
+      var pz = SEPR.pausa, marc = pz.it || {}, nIt = Object.keys(marc).length;
+      h += '<div class="pz"><p class="pzT">Por que parou?</p><p class="cs" style="margin:0 0 8px">Toque nos itens que estão faltando (pode marcar vários)' + (SEPR.itens.length ? '' : ' · carregando os itens do pedido…') + '</p>' +
+        '<div class="pzL">' + SEPR.itens.slice().sort(function (a, b) { return String(a.location || '').localeCompare(String(b.location || ''), 'pt-BR', { numeric: true }); }).map(function (i) {
+          return '<label class="pzI' + (marc[i.code] ? ' on' : '') + '"><input type="checkbox" data-pit="' + F.esc(i.code) + '"' + (marc[i.code] ? ' checked' : '') + '><span><b>' + F.esc(i.description || i.code) + '</b><small>' + F.esc(i.code) + (i.location ? ' · local ' + F.esc(i.location) : '') + ' · ' + F.esc(i.quantity) + ' ' + F.esc(i.unit || '') + '</small></span></label>';
+        }).join('') +
+        '<label class="pzI outro' + (pz.outro ? ' on' : '') + '"><input type="checkbox" data-pit="__outro"' + (pz.outro ? ' checked' : '') + '><span><b>Outro motivo</b><small>Não é falta de produto · escreva abaixo</small></span></label></div>' +
+        '<textarea id="pTxt" rows="2" maxlength="400" placeholder="' + (pz.outro && !nIt ? 'Escreva o motivo (obrigatório)' : 'Detalhe (opcional) · ex.: avariado, sem etiqueta') + '">' + F.esc(pz.txt || '') + '</textarea>' +
+        '<div class="pzB"><button class="btn ro" data-tr="pausar">' + (nIt ? 'Parar · ' + nIt + ' ite' + (nIt > 1 ? 'ns' : 'm') + (pz.outro ? ' + outro' : '') : pz.outro ? 'Parar · outro motivo' : 'Parar') + '</button><button class="btn cl" id="pVoltar">Voltar</button></div></div>';
     } else {
       h += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px">' + (r.status === 'parado' ? '<button class="btn ro" data-tr="retomar">Retomar</button>' : '<button class="btn ro" data-tr="concluir">Foi para conferência</button><button class="btn cl" id="sPausar">Parar (item faltando…)</button>') +
         '<button class="btn cl" data-tr="cancelar" style="grid-column:1/-1">Cancelar separação</button></div>';
@@ -155,10 +234,12 @@ function sepTransicao(acao) {
   var r = SEPR.run; if (!r) return;
   var corpo = { action: acao, worker_id: SEPR.w.id, worker_code: SEPR.cod, reason_type: null, reason_code: null, reason_text: '' };
   if (acao === 'pausar') {
-    var tipo = X.val('pTipo') || 'produto', prod = X.val('pProd'), txt = (X.val('pTxt') || '').trim();
-    if (tipo === 'produto' && !prod) { F.toast('Escolha o produto que está faltando'); return; }
-    if (tipo === 'outro' && !txt) { F.toast('Escreva o motivo'); return; }
-    corpo.reason_type = tipo; corpo.reason_code = tipo === 'produto' ? prod : null; corpo.reason_text = txt;
+    // o site guarda um produto por parada: vai o primeiro no código e todos no texto ("Itens: A, B, C"), que o painel do gestor lê
+    var pz = SEPR.pausa || {}, cods = Object.keys(pz.it || {}), txt = (X.val('pTxt') || '').trim();
+    if (!cods.length && !pz.outro) { F.toast('Marque o item que está faltando ou "Outro motivo"'); return; }
+    if (!cods.length && !txt) { F.toast('Escreva o motivo'); return; }
+    corpo.reason_type = cods.length ? 'produto' : 'outro'; corpo.reason_code = cods.length ? cods[0] : null;
+    corpo.reason_text = (cods.length > 1 ? 'Itens: ' + cods.join(', ') + (txt ? ' · ' : '') : '') + (pz.outro && cods.length ? 'Outro: ' : '') + txt;
   }
   var go = function () {
     X.enviar('POST', '/separation/runs/' + encodeURIComponent(r.id) + '/transition', corpo).then(function () {
@@ -189,7 +270,7 @@ document.addEventListener('click', function (ev) {
   if (t.id === 'sSair') { SEPR.w = null; SEPR.run = null; guardarSep(); desenhar(); setTimeout(function () { var c = document.getElementById('sCod'); if (c) { c.value = ''; c.focus(); } }, 50); }
   if (t.id === 'sIniciar') sepIniciar();
   if (t.id === 'sFolha') sepFolha(false);
-  if (t.id === 'sPausar') { SEPR.pausa = { tipo: 'produto' }; if (!SEPR.itens.length) sepFolhaItens(); desenhar(); }
+  if (t.id === 'sPausar') { SEPR.pausa = { it: {}, outro: false }; if (!SEPR.itens.length) sepFolhaItens(); desenhar(); }
   if (t.id === 'pVoltar') { SEPR.pausa = null; desenhar(); }
   if (t.hasAttribute('data-tr')) sepTransicao(t.getAttribute('data-tr'));
 });
@@ -205,14 +286,19 @@ document.addEventListener('keydown', function (ev) {
   if (ev.target.id === 'sCod') { ev.preventDefault(); sepEntrar(); }
   if (ev.target.id === 'sPed') { ev.preventDefault(); sepIniciar(); }
 });
-document.addEventListener('change', function (ev) { if (ev.target.id === 'pTipo' && SEPR.pausa) { SEPR.pausa.tipo = ev.target.value; SEPR.pausa.txt = X.val('pTxt'); desenhar(); } if (ev.target.id === 'pProd' && SEPR.pausa) SEPR.pausa.prod = ev.target.value; });
+document.addEventListener('change', function (ev) {
+  var c = ev.target.getAttribute && ev.target.getAttribute('data-pit'); if (c == null || !SEPR.pausa) return;
+  SEPR.pausa.txt = X.val('pTxt');
+  if (c === '__outro') SEPR.pausa.outro = ev.target.checked; else if (ev.target.checked) SEPR.pausa.it[c] = 1; else delete SEPR.pausa.it[c];
+  X.manter(desenhar);
+});
 document.addEventListener('input', function (ev) { if (ev.target.id === 'pTxt' && SEPR.pausa) SEPR.pausa.txt = ev.target.value; if (ev.target.id === 'sPed') SEPR.peds = ev.target.value; });
 
 function linhaRun(r) {
   var e = ST[r.status] || [r.status || '—', ''], ab = S.ab[r.id], hs = S.hist[r.id];
   var h = '<div class="run"><div class="t" data-run="' + F.esc(r.id) + '"><div class="c"><b>' + lista(r.order_numbers).map(function (x) { return '#' + F.esc(x); }).join(', ') + ' · ' + F.esc(r.customer || '') + '</b>' +
     '<span>' + F.esc(r.worker_name || '—') + ' · início ' + X.dh(r.started_at) + (r.ended_at ? ' · fim ' + X.dh(r.ended_at) : '') + '</span>' +
-    (r.reason_code || r.reason_text ? '<span>Parada: ' + F.esc([r.reason_code, r.reason_text].filter(Boolean).join(' · ')) + '</span>' : '') +
+    (r.reason_code || r.reason_text ? motivoChips(r) : '') +
     '<span class="bdg ' + e[1] + '">' + e[0] + '</span>' + (n(r.pause_count) ? '<span class="bdg la">' + n(r.pause_count) + ' parada(s)</span>' : '') + (r.admin_closed ? '<span class="bdg">encerrada pelo gestor</span>' : '') +
     '</div><div class="v" style="text-align:right;font-weight:700;white-space:nowrap">' + minutos(dur(r)) + '</div></div>';
   if (ab && (r.status === 'separando' || r.status === 'parado')) h += '<div class="hist" style="margin-top:8px"><b>Finalizar pelo gestor</b><textarea id="obs_' + F.esc(r.id) + '" rows="2" maxlength="500" placeholder="Observação (obrigatória)" style="width:100%;box-sizing:border-box;margin:6px 0;border:1px solid var(--ln2);border-radius:10px;padding:8px;font:inherit;background:var(--sf);color:var(--tx)">' + F.esc(S.obs[r.id] || '') + '</textarea>' +
@@ -226,8 +312,9 @@ function abrirRun(id) {
   if (S.ab[id] && !S.hist[id]) { S.hist[id] = 'c'; X.get('/separation/runs/' + encodeURIComponent(id) + '/history').then(function (j) { S.hist[id] = j || {}; }).catch(function () { S.hist[id] = 'e'; }).then(function () { X.manter(desenhar); }); }
 }
 document.addEventListener('click', function (ev) {
-  var t = ev.target.closest ? ev.target.closest('[data-per],[data-run],#sMais') : null; if (!t) return;
+  var t = ev.target.closest ? ev.target.closest('[data-per],[data-run],#sMais,#prTodos') : null; if (!t) return;
   if (t.id === 'sMais') { S.n += 40; desenhar(); return; }
+  if (t.id === 'prTodos') { S.prTodos = !S.prTodos; desenhar(); return; }
   if (t.hasAttribute('data-run')) { abrirRun(t.getAttribute('data-run')); return; }
   S.per = t.getAttribute('data-per'); X.lembrar('sep_per', S.per); if (S.per === 'pers' && !S.de) { var p = periodo(); S.de = X.iso(new Date(X.de(X.hoje()).getTime() - 6 * 864e5)); S.ate = X.hoje(); } desenhar(); carregar(true);
 });

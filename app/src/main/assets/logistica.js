@@ -952,7 +952,7 @@ var LG = (function () {
     var seq = s._seq = (s._seq || 0) + 1;
     return ((forcar ? null : impPegarVoo()) || impBuscar())
       .then(function (j) { if (seq !== s._seq) return; s.d = compactarImp(j); impGuardar(s.d); })
-      .catch(function (e) { s._e = e.message || 'Não consegui carregar'; }).then(function () { if (seq !== s._seq) return; s._c = false; impVoo(null); if (impNaTela()) redesenhar(); });
+      .catch(function (e) { s._e = e.message || 'Não consegui carregar'; }).then(function () { if (seq !== s._seq) return; s._c = false; impVoo(null); if (impNaTela()) redesenhar(); if (window.aoImpPronto) window.aoImpPronto(); });
   }
   // A busca leva ~40 s. Se a pessoa sai da Logística e volta antes disso, a tela nova "pega carona" na busca que já
   // estava em andamento (o app entrega a resposta para a tela de painel aberta) em vez de começar outra do zero.
@@ -1176,7 +1176,7 @@ var LG = (function () {
     var l = itens.slice().sort(function (a, b) { return Number(!a.location) - Number(!b.location) || String(a.location || '').localeCompare(String(b.location || ''), 'pt-BR', { numeric: true }) || String(a.description).localeCompare(String(b.description), 'pt-BR'); });
     return '<section><h3>' + F.esc(titulo) + '</h3><table><thead><tr><th></th><th>Localização</th><th>Código</th><th>Descrição</th><th>Cód. barras</th><th>Qtde</th><th>Preço un.</th><th>Total</th></tr></thead><tbody>' +
       l.map(function (i) { return '<tr><td class="ck"></td><td>' + F.esc(i.location || '') + '</td><td>' + F.esc(i.code) + '</td><td>' + F.esc(i.description) + '</td><td>' + F.esc(i.barcode || '') + '</td><td>' + F.esc(i.quantity) + ' ' + F.esc(i.unit || '') + '</td><td>' + F.brl(i.price) + '</td><td>' + F.brl(i.total) + '</td></tr>'; }).join('') +
-      '</tbody></table><p>' + l.length + ' itens · ' + l.reduce(function (x, i) { return x + F.n(i.quantity); }, 0) + ' unidades · Valor total: <b>' + F.brl(l.reduce(function (x, i) { return x + F.n(i.total); }, 0)) + '</b></p></section>';
+      '</tbody></table><p class="fTot"><span>' + l.length + ' itens · ' + l.reduce(function (x, i) { return x + F.n(i.quantity); }, 0) + ' unidades</span><span>Valor total: <b>' + F.brl(l.reduce(function (x, i) { return x + F.n(i.total); }, 0)) + '</b></span></p></section>';
   }
   function folhas(grupos, quando, rodape) {
     var etq = { imprimir: 'Para imprimir', impresso: 'Impresso', travado: 'Item parado', conferencia: 'Em conferência', conferido: 'Conferido', faturado: 'Faturado' };
@@ -1191,11 +1191,11 @@ var LG = (function () {
         if (lista(t.exchanges).length) al.push('ATENÇÃO: ESTE PEDIDO TEM TROCA · separar também os itens do quadro de troca.');
         return '<section class="folha"><div class="fH"><div><small>PEDIDO</small><strong>' + F.esc(t.number) + '</strong></div><div class="fBar">' + barras(t.number) + '<small>' + F.esc(t.number) + '</small></div><img src="' + (F.LOGO || 'logo.png') + '" alt="Freedom"></div>' +
           '<div class="fFat"><span>FATURAR POR</span><strong>' + F.esc(t.company || '—') + '</strong></div>' + al.map(function (a) { return '<p class="fAl">' + F.esc(a) + '</p>'; }).join('') +
-          '<div class="fCli"><h2>' + F.esc(t.customer) + '</h2><div><span><b>Cód.:</b> ' + F.esc(t.customer_code) + '</span><span><b>Cidade:</b> ' + F.esc(t.city || '') + ' - ' + F.esc(t.uf || '') + '</span><span><b>Rede:</b> ' + F.esc(t.network || '') + '</span><span><b>Vendedor:</b> ' + F.esc(t.seller || '') + '</span></div>' +
-          '<div><span><b>Data:</b> ' + F.dataBR(t.date) + ' ' + F.esc(t.time || '') + '</span><span><b>Tipo:</b> ' + F.esc(t.type || '') + '</span>' + (t.delivery ? '<span><b>Entrega:</b> ' + F.dataBR(t.delivery) + '</span>' : '') + (t.oc ? '<span><b>OC:</b> ' + F.esc(t.oc) + '</span>' : '') + (t.carrier ? '<span><b>Transportadora:</b> ' + F.esc(t.carrier) + '</span>' : '') + '</div></div>' +
+          '<div class="fCli"><div class="fCliT"><div class="fCod"><small>CÓD. CLIENTE</small><strong>' + F.esc(t.customer_code) + '</strong></div><div class="fNome"><small>CLIENTE</small><h2>' + F.esc(t.customer) + '</h2></div></div><div><span><b>Cidade:</b> ' + F.esc(t.city || '') + ' - ' + F.esc(t.uf || '') + '</span><span><b>Rede:</b> ' + F.esc(t.network || '') + '</span><span><b>Vendedor:</b> ' + F.esc(t.seller || '') + '</span><span><b>Tipo:</b> ' + F.esc(t.type || '') + '</span>' +
+          '<span><b>Data:</b> ' + F.dataBR(t.date) + ' ' + F.esc(t.time || '') + '</span>' + (t.delivery ? '<span><b>Entrega:</b> ' + F.dataBR(t.delivery) + '</span>' : '') + (t.oc ? '<span><b>OC:</b> ' + F.esc(t.oc) + '</span>' : '') + (t.carrier ? '<span><b>Transportadora:</b> ' + F.esc(t.carrier) + '</span>' : '') + '</div></div>' +
           (t.observation && t.observation !== t.oc ? '<p class="fObs"><b>Obs.:</b> ' + F.esc(t.observation) + '</p>' : '') +
           folhaItens('Pedido ' + t.number, lista(t.items)) + folhaItens('TROCA DO PEDIDO ' + t.number + ' · SEPARAR TAMBÉM (não cobrado)', lista(t.exchanges)) +
-          '<div class="fAss">Separado por: ____________________&nbsp;&nbsp;Data: __________</div><footer>Impresso em ' + F.esc(quando) + ' · ' + F.esc(rodape || 'Estado do WMC consultado no momento da impressão') + '</footer></section>';
+          '<footer>Impresso em ' + F.esc(quando) + ' · ' + F.esc(rodape || 'Estado do WMC consultado no momento da impressão') + '</footer></section>';
       }).join('');
     }).join('');
   }
@@ -1506,5 +1506,5 @@ var LG = (function () {
     if (aba === 'conf') carregarConf();
     if (aba === 'imp') carregarImp(true);
   }
-  return { ped: telaPed, pend: telaPend, vp: telaVp, cons: telaCons, sb: telaSb, rel: telaRel, fat: telaFat, conf: telaConf, imp: telaImp, preImp: preImp, folhas: folhas, recarregar: recarregar, S: S, pngDia: pngDia };
+  return { ped: telaPed, pend: telaPend, vp: telaVp, cons: telaCons, sb: telaSb, rel: telaRel, fat: telaFat, conf: telaConf, imp: telaImp, preImp: preImp, dadosImp: function () { var s = st('imp'); if (!s.d) s.d = impGuardado(); return s.d; }, folhas: folhas, recarregar: recarregar, S: S, pngDia: pngDia };
 })();
