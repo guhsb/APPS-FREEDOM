@@ -289,5 +289,38 @@ var Dash = (function () {
     function ligar() { rodar(); try { new MutationObserver(function () { if (!pend) { pend = 1; setTimeout(rodar, 0); } }).observe(document.body, { childList: true, subtree: true }); } catch (e) { } }
     if (document.body) ligar(); else document.addEventListener('DOMContentLoaded', ligar);
   })();
+
+  // ---- Android com um módulo só (ex.: só Separação): o app esconde a barra de baixo e as configurações ficam numa engrenagem no topo ----
+  X.soUmModulo = function () {
+    try { if (!window.App || !App.shell || App.plataforma() !== 'android') return false; var e = JSON.parse(App.shell() || '{}'); return lista0(e.abas).filter(function (a) { return a[0] !== 'site'; }).length <= 1; } catch (e) { return false; }
+  };
+  function lista0(a) { return Array.isArray(a) ? a : []; }
+  X.config = function () {
+    var e = {}, ap = {}; try { e = JSON.parse(App.shell() || '{}'); } catch (x) { } try { ap = (JSON.parse(App.dadosPainel('') || '{}').app) || {}; } catch (x) { }
+    var linha = function (id, ic, t, d, extra, cls) { return '<button class="cfgL' + (cls ? ' ' + cls : '') + '" id="' + id + '"><i>' + F.ic(ic) + '</i><span><b>' + t + '</b><small>' + d + '</small></span>' + (extra || '') + '</button>'; };
+    var esc = F.tema() === 'escuro';
+    var el = X.modal('Configurações', F.esc(e.nome || '') + (e.email ? ' · ' + F.esc(e.email) : ''),
+      '<div class="cfgLs">' +
+      linha('cfTema', 'lua', 'Modo escuro', esc ? 'Ligado' : 'Desligado, o app fica claro', '<s class="cfgSw' + (esc ? ' on' : '') + '"></s>') +
+      linha('cfVer', 'atualizar', 'Versão do app', 'Versão ' + F.esc(ap.atual || '?') + (ap.nova ? ' · <b style="color:var(--rosa)">nova versão ' + F.esc(ap.novaNome || ap.nova) + ' · toque para atualizar</b>' : ' · toque para procurar atualização')) +
+      linha('cfSair', 'sair', 'Sair / trocar login', 'Volta para a tela de login', '', 'perigo') + '</div>', [['cfFechar', 'Fechar', 'cl']]);
+    el.addEventListener('click', function (ev) {
+      var t = ev.target.closest ? ev.target.closest('button') : null; if (!t) return;
+      if (t.getAttribute('data-m') === 'cfFechar') { X.fechar(); return; }
+      if (t.id === 'cfTema') { F.definirTema(F.tema() === 'escuro' ? 'claro' : 'escuro'); X.fechar(); return; }
+      if (t.id === 'cfVer') { try { App.atualizarApp(); } catch (x) { } X.fechar(); return; }
+      if (t.id === 'cfSair') { if (!t.dataset.ok) { t.dataset.ok = '1'; t.querySelector('b').textContent = 'Toque de novo para sair'; return; } try { App.sair(); } catch (x) { } }
+    });
+  };
+  (function () {
+    function ligar() {
+      if (!X.soUmModulo()) return;
+      var at = document.getElementById('btAt'); if (!at || document.getElementById('btCfgUm')) return;
+      var b = document.createElement('button'); b.className = 'bt'; b.id = 'btCfgUm'; b.setAttribute('aria-label', 'Configurações'); b.innerHTML = F.ic('engrenagem');
+      b.onclick = X.config; at.parentNode.insertBefore(b, at.nextSibling);
+      var v = document.querySelector('.topo .voltar, .topo #btVoltar'); if (v) v.style.display = 'none';
+    }
+    if (document.readyState !== 'loading') setTimeout(ligar, 0); else document.addEventListener('DOMContentLoaded', ligar);
+  })();
   return X;
 })();

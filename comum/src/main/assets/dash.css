@@ -215,3 +215,11 @@ html.comFolhas .mfundo{z-index:95}
 .avImp .mais{margin-top:6px}
 .avA{grid-column:2;display:flex;gap:6px;flex-wrap:wrap}
 @media (min-width:760px){.avL{grid-template-columns:32px 1fr auto;align-items:center}.avA{grid-column:3}}
+/* configurações (Android com um módulo só) */
+.cfgLs{display:flex;flex-direction:column;gap:6px;margin-top:4px}
+.cfgL{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:1px solid var(--ln);background:var(--sf);color:var(--tx);border-radius:12px;padding:11px 12px;font:inherit;cursor:pointer}
+.cfgL i{flex:0 0 34px;height:34px;border-radius:10px;display:grid;place-items:center;background:var(--sf3);color:var(--tx2)}.cfgL i svg{width:18px;height:18px}
+.cfgL span{flex:1;display:flex;flex-direction:column;gap:2px;min-width:0}.cfgL b{font-size:14.5px}.cfgL small{font-size:12.5px;color:var(--tx3)}
+.cfgL.perigo i{background:rgba(220,38,38,.1);color:var(--vermelho)}.cfgL.perigo b{color:var(--vermelho)}
+.cfgSw{flex:0 0 42px;height:24px;border-radius:99px;background:var(--sf3);position:relative}.cfgSw::after{content:'';position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:left .15s}
+.cfgSw.on{background:var(--rosa)}.cfgSw.on::after{left:21px}

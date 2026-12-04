@@ -134,6 +134,8 @@ class Tela : Activity() {
     private lateinit var conteudo: FrameLayout
     private lateinit var linhaAbas: View
     private lateinit var barraAbas: FrameLayout
+    /** Login com um módulo só (ex.: só Separação): sem barra de baixo; as configurações ficam na engrenagem da tela. */
+    private var semBarra = false
     private lateinit var indicadorAba: View   // a pílula branca que desliza até a aba aberta
     private lateinit var webApp: WebView          // login e aba Helpdesk
     private var webSite: WebView? = null
@@ -215,7 +217,7 @@ class Tela : Activity() {
             val teclado = total > 0 && total - r.bottom > total * 0.15
             if (teclado != tecladoAberto) {
                 tecladoAberto = teclado
-                if (Store.logado(this)) barraAbas.visibility = if (teclado) View.GONE else View.VISIBLE
+                if (Store.logado(this)) barraAbas.visibility = if (teclado || semBarra) View.GONE else View.VISIBLE
                 val c = "document.documentElement.classList.toggle('tecladoAberto'," + teclado + ")"
                 js(webApp, c); js(webDash, c); for (w in websPainel.values) js(w, c)
             }
@@ -474,10 +476,15 @@ class Tela : Activity() {
     }
 
     /** Mostra só as abas dos módulos que o login tem no site (Helpdesk e/ou o Painel deste app). */
+    /** Tela inicial deste login: o Helpdesk, ou o primeiro módulo que ele tem (ex.: só Separação). O "voltar" termina aqui. */
+    private fun primeiraAba(): String = listOf(ABA_HELPDESK, ABA_COMERCIAL, ABA_LOGISTICA, ABA_SEPARACAO, ABA_FINANCEIRO, ABA_INADIMPLENCIA, ABA_PAINEL, ABA_ADMIN, ABA_SITE).first { abaDisponivel(it) }
+
     private fun ajustarAbas() {
         for ((id, v) in itensAba) v.visibility = if (abaDisponivel(id)) View.VISIBLE else View.GONE
+        semBarra = listOf(ABA_HELPDESK, ABA_COMERCIAL, ABA_LOGISTICA, ABA_FINANCEIRO, ABA_INADIMPLENCIA, ABA_SEPARACAO, ABA_ADMIN, ABA_PAINEL).count { abaDisponivel(it) } <= 1
+        if (Store.logado(this)) { barraAbas.visibility = if (semBarra || tecladoAberto) View.GONE else View.VISIBLE; linhaAbas.visibility = if (semBarra) View.GONE else View.VISIBLE }
         if (Store.logado(this) && !abaDisponivel(aba)) {
-            selecionar(listOf(ABA_HELPDESK, ABA_COMERCIAL, ABA_LOGISTICA, ABA_SEPARACAO, ABA_FINANCEIRO, ABA_INADIMPLENCIA, ABA_PAINEL, ABA_ADMIN, ABA_SITE).first { abaDisponivel(it) })
+            selecionar(primeiraAba())
         }
         if (caixaPainel != null) montarChips()
         pintarAbas()
@@ -522,7 +529,7 @@ class Tela : Activity() {
             caminho != null -> abrirCaminho(caminho)
             pedida != null && abaDisponivel(pedida) -> selecionar(pedida)
             // quem não tem Helpdesk (ex.: só Separação) abre direto no primeiro módulo que tem
-            else -> selecionar(if (abaDisponivel(aba)) aba else listOf(ABA_HELPDESK, ABA_COMERCIAL, ABA_LOGISTICA, ABA_SEPARACAO, ABA_FINANCEIRO, ABA_INADIMPLENCIA, ABA_PAINEL, ABA_ADMIN, ABA_SITE).first { abaDisponivel(it) })
+            else -> selecionar(if (abaDisponivel(aba)) aba else primeiraAba())
         }
         if (atualizar) { if (paginaApp == "sub") voltarHelpdesk(); selecionar(ABA_HELPDESK); iniciarAtualizacao() }
         ajustarAbas()
@@ -753,7 +760,7 @@ class Tela : Activity() {
         val s = webSite
         if (aba == ABA_HELPDESK && paginaApp == "sub") { webApp.evaluateJavascript("(window.fecharVisor&&fecharVisor())?1:0") { r -> if (r != "1") runOnUiThread { voltarApp() } }; return }   // foto aberta: fecha só ela
         if (aba == ABA_PAINEL) painelAtual?.let { websPainel[it] }?.let { if (it.canGoBack()) { it.goBack(); return } }
-        if (DASH.containsKey(aba)) webDash?.let { w -> w.evaluateJavascript("(function(){var m=document.getElementById('mfundo');if(m){m.parentNode.removeChild(m);return 1}return 0})()") { r -> if (r != "1") runOnUiThread { selecionar(ABA_HELPDESK) } }; return }
+        if (DASH.containsKey(aba)) webDash?.let { w -> w.evaluateJavascript("(function(){var m=document.getElementById('mfundo');if(m){m.parentNode.removeChild(m);return 1}return 0})()") { r -> if (r != "1") runOnUiThread { if (aba != primeiraAba()) selecionar(primeiraAba()) else moveTaskToBack(true) } }; return }
         if (aba == ABA_SITE && s != null && avisoSite?.visibility == View.VISIBLE) {
             avisoSite?.visibility = View.GONE
             if (s.canGoBack()) { s.goBack(); return }
@@ -766,7 +773,7 @@ class Tela : Activity() {
             if (h.currentIndex + passos >= 0) { s.goBackOrForward(passos); return }
         }
         when {
-            aba != ABA_HELPDESK && Store.logado(this) -> selecionar(ABA_HELPDESK)
+            aba != primeiraAba() && Store.logado(this) -> selecionar(primeiraAba())
             else -> super.onBackPressed()
         }
     }

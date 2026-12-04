@@ -23,6 +23,11 @@
 .pzMot{display:flex!important;flex-wrap:wrap;gap:4px;margin-top:4px}.pzMot i{display:inline-block;font-style:normal;font-size:11.5px;font-weight:600;border-radius:8px;padding:3px 7px;background:var(--laranja-s);color:var(--tx-laranja,#9a5a06)}.pzMot i.tx{background:var(--sf3);color:var(--tx2)}
 .sepBt .btn{white-space:normal;min-width:0;padding:14px 10px;font-size:15px}
 .pzP{margin:6px 2px 0;font-size:12.5px;font-weight:800;letter-spacing:.04em;color:var(--tx2);text-transform:uppercase}
+.sepBt.trava .btn{opacity:.45;pointer-events:none}
+.pzAdd{display:flex;gap:8px;margin-bottom:8px}.pzAdd input{flex:1;min-width:0;border:1px solid var(--ln2);border-radius:12px;padding:10px;font:inherit;background:var(--sf);color:var(--tx)}
+.prods{background:var(--sf2);border-radius:10px;padding:6px 10px;margin-top:8px}.prodsP{margin:6px 0 4px;font-size:12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--tx2)}
+.prodL{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:6px 0;border-top:1px solid var(--ln);font-size:13px}.prodL span{display:flex;flex-direction:column;min-width:0}.prodL small{color:var(--tx3);font-size:11.5px}.prodL>b{white-space:nowrap}
+.prodL.par{background:var(--rosa-s);margin:0 -10px;padding:6px 10px}.prodL.par em{font-style:normal;font-weight:700;color:var(--rosa)}
 </style>
 </head><body class="dash">
 <div class="topo">
@@ -183,12 +188,39 @@ var SEPR = { cod: X.lembrar('sep_cod') || '', w: (function () { try { return JSO
 function guardarSep() { X.lembrar('sep_cod', SEPR.cod || ''); X.lembrar('sep_w', SEPR.w ? JSON.stringify(SEPR.w) : ''); X.lembrar('sep_run', SEPR.run ? JSON.stringify(SEPR.run) : ''); }
 // Terminal compartilhado: depois de cada ação o separador sai do perfil. A separação em andamento de cada um fica guardada
 // pelo código dele, e volta quando ele entra de novo (para parar, retomar ou mandar para conferência).
+// Pedidos da separação (itens, grupos e separações abertas). O site leva de 40 s a 2 min para responder:
+// guarda no aparelho, abre com a última e atualiza por trás a cada 3 min.
+var SEPPED = (function () { try { return JSON.parse(localStorage.getItem('sep_ped_v1') || 'null'); } catch (e) { return null; } })(), _cpd = false;
+function itemArr(i) { return [i.code, i.description, i.quantity != null ? i.quantity : (i.units != null ? i.units : ''), i.unit || '', i.location || '']; }
+function carregarSepPed() {
+  if (_cpd) return; _cpd = true;
+  X.get('/separation/orders').then(function (j) {
+    var gs = {}, gl = [];
+    lista(j && j.groups).forEach(function (g) {
+      if (Array.isArray(g)) { gl.push(g.map(function (x) { return String(x && x.number != null ? x.number : x); })); return; }
+      if (g && g.order_numbers) { gl.push(lista(g.order_numbers).map(String)); return; }
+      if (g && g.group_id != null && g.order_number != null) { (gs[g.group_id] = gs[g.group_id] || []).push(String(g.order_number)); }
+    });
+    Object.keys(gs).forEach(function (k) { gl.push(gs[k]); });
+    SEPPED = { em: Date.now(), groups: gl,
+      orders: lista(j && j.orders).map(function (o) { return { n: String(o.number), cli: o.customer, cod: String(o.customer_code || ''), st: o.stage, so: !!o.alone, it: lista(o.items).map(itemArr), tr: lista(o.exchanges).map(itemArr) }; }),
+      runs: lista(j && j.runs).filter(function (r) { return r.status === 'separando' || r.status === 'parado'; }).map(function (r) { return { id: r.id, order_numbers: lista(r.order_numbers).map(String), status: r.status, worker_id: r.worker_id, worker_name: r.worker_name, customer: r.customer, started_at: r.started_at, reason_code: r.reason_code, reason_text: r.reason_text }; }) };
+    try { localStorage.setItem('sep_ped_v1', JSON.stringify(SEPPED)); } catch (e) { try { SEPPED.orders.forEach(function (o) { o.tr = []; }); localStorage.setItem('sep_ped_v1', JSON.stringify(SEPPED)); } catch (x) { } }
+    if (SEPR.run && !SEPR.itens.length) sepFolhaItens();
+    if (SEPR.pausa || SEPR.prev) X.manter(desenhar);
+  }).catch(function () { }).then(function () { _cpd = false; });
+}
+/** Um pedido pelo número: lista da separação, ou a da Impressão (quem tem Logística). */
+function pedSep(nn) {
+  nn = String(nn); var o = SEPPED && SEPPED.orders.filter(function (x) { return x.n === nn; })[0]; if (o) return o;
+  var d = window.LG && LG.dadosImp ? LG.dadosImp() : null; return d ? d.orders.filter(function (x) { return x.n === nn; })[0] : null;
+}
 function runsDoTerminal() { try { return JSON.parse(X.lembrar('sep_runs_cod') || '{}') || {}; } catch (e) { return {}; } }
 function guardarRunDo(cod, run) { var m = runsDoTerminal(); if (run) m[cod] = run; else delete m[cod]; X.lembrar('sep_runs_cod', JSON.stringify(m)); }
 function runDoSeparador(cod, w) {
   var r = runsDoTerminal()[cod]; if (r) return r;
   // não estava neste terminal: procura nas separações em andamento que o app já tem
-  var v = lista(S.vivos || (S.d && S.d.runs)).filter(function (x) { return (x.status === 'separando' || x.status === 'parado') && w && (String(x.worker_id) === String(w.id) || (w.name && x.worker_name === w.name)); })[0];
+  var v = lista(SEPPED && SEPPED.runs).concat(lista(S.vivos || (S.d && S.d.runs))).filter(function (x) { return (x.status === 'separando' || x.status === 'parado') && w && (String(x.worker_id) === String(w.id) || (w.name && x.worker_name === w.name)); })[0];
   return v ? { id: v.id, order_numbers: lista(v.order_numbers), customer: v.customer || '', status: v.status, started_at: v.started_at, reason_code: v.reason_code, reason_text: v.reason_text } : null;
 }
 function sairDoPerfil(msg) {
@@ -218,16 +250,19 @@ function telaSeparador() {
     if (SEPR.pausa) {
       // marca um ou vários itens que faltaram e/ou "Outro motivo" com texto
       var pz = SEPR.pausa, marc = pz.it || {}, nIt = Object.keys(marc).length;
-      h += '<div class="pz"><p class="pzT">Por que parou?</p><p class="cs" style="margin:0 0 8px">Toque nos itens que estão faltando (pode marcar vários)' + (lista(SEPR.run.order_numbers).length > 1 ? ' · os ' + lista(SEPR.run.order_numbers).length + ' pedidos param juntos' : '') + (SEPR.itens.length ? '' : ' · carregando os itens do pedido…') + '</p>' +
+      h += '<div class="pz"><p class="pzT">Por que parou?</p><p class="cs" style="margin:0 0 8px">Toque nos itens que estão faltando (pode marcar vários)' + (lista(SEPR.run.order_numbers).length > 1 ? ' · os ' + lista(SEPR.run.order_numbers).length + ' pedidos param juntos' : '') + (SEPR.itens.length ? '' : ' · a lista de itens ainda está chegando do site; se não aparecer, digite ou bipe o código do produto abaixo') + '</p>' +
         '<div class="pzL">' + SEPR.itens.slice().sort(function (a, b) { return String(a.ped || '').localeCompare(String(b.ped || '')) || String(a.location || '').localeCompare(String(b.location || ''), 'pt-BR', { numeric: true }); }).map(function (i, k, l) {
           var cab = lista(SEPR.run.order_numbers).length > 1 && i.ped && (k === 0 || l[k - 1].ped !== i.ped) ? '<p class="pzP">Pedido #' + F.esc(i.ped) + '</p>' : '';
           return cab + '<label class="pzI' + (marc[i.code] ? ' on' : '') + '"><input type="checkbox" data-pit="' + F.esc(i.code) + '"' + (marc[i.code] ? ' checked' : '') + '><span><b>' + F.esc(i.description || i.code) + '</b><small>' + F.esc(i.code) + (i.location ? ' · local ' + F.esc(i.location) : '') + ' · ' + F.esc(i.quantity) + ' ' + F.esc(i.unit || '') + '</small></span></label>';
         }).join('') +
+        (Object.keys(marc).filter(function (c) { return !SEPR.itens.some(function (i) { return i.code === c; }); }).map(function (c) { return '<label class="pzI on"><input type="checkbox" data-pit="' + F.esc(c) + '" checked><span><b>' + F.esc(c) + '</b><small>digitado</small></span></label>'; }).join('')) +
         '<label class="pzI outro' + (pz.outro ? ' on' : '') + '"><input type="checkbox" data-pit="__outro"' + (pz.outro ? ' checked' : '') + '><span><b>Outro motivo</b><small>Não é falta de produto · escreva abaixo</small></span></label></div>' +
+        '<div class="pzAdd"><input id="pCodAdd" inputmode="text" autocomplete="off" placeholder="' + (SEPR.itens.length ? 'Outro produto? Digite ou bipe o código' : 'Digite ou bipe o código do produto') + '"><button class="btn cl" id="pAdd">Adicionar</button></div>' +
         '<textarea id="pTxt" rows="2" maxlength="400" placeholder="' + (pz.outro && !nIt ? 'Escreva o motivo (obrigatório)' : 'Detalhe (opcional) · ex.: avariado, sem etiqueta') + '">' + F.esc(pz.txt || '') + '</textarea>' +
         '<div class="pzB"><button class="btn ro" data-tr="pausar">' + (nIt ? 'Parar · ' + nIt + ' ite' + (nIt > 1 ? 'ns' : 'm') + (pz.outro ? ' + outro' : '') : pz.outro ? 'Parar · outro motivo' : 'Parar') + '</button><button class="btn cl" id="pVoltar">Voltar</button></div></div>';
     } else {
-      h += '<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:12px" class="sepBt">' + (r.status === 'parado' ? '<button class="btn ro" data-tr="retomar">Retomar</button>' : '<button class="btn ro" data-tr="concluir">Foi para conferência</button><button class="btn cl" id="sPausar">Parar</button>') +
+      if (r.enviando) h += '<p class="cs" style="margin:10px 0 0">' + (r.id ? 'Enviando para o site…' : 'Registrando no site… os botões liberam em instantes') + '</p>';
+      h += '<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:12px" class="sepBt' + (r.id ? '' : ' trava') + '">' + (r.status === 'parado' ? '<button class="btn ro" data-tr="retomar">Retomar</button>' : '<button class="btn ro" data-tr="concluir">Foi para conferência</button><button class="btn cl" id="sPausar">Parar</button>') +
         '<button class="btn cl" data-tr="cancelar" style="grid-column:1/-1">Cancelar separação</button></div>';
     }
     h += '</div>';
@@ -241,9 +276,11 @@ function sepEntrar() {
 }
 /** Pedidos impressos junto com estes (grupo de transporte ou mesmo cliente, já impressos e sem separação aberta). */
 function pedidosJuntos(nums) {
-  var d = window.LG && LG.dadosImp ? LG.dadosImp() : null; if (!d) return [];
+  var d0 = window.LG && LG.dadosImp ? LG.dadosImp() : null;
+  var d = { orders: lista(SEPPED && SEPPED.orders).concat(lista(d0 && d0.orders).filter(function (o) { return !(SEPPED && SEPPED.orders.some(function (x) { return x.n === o.n; })); })), groups: lista(SEPPED && SEPPED.groups).concat(lista(d0 && d0.groups)) };
+  if (!d.orders.length) return [];
   var por = {}, ja = {}; nums.forEach(function (x) { ja[x] = 1; });
-  var ocupados = {}; lista(S.vivos).concat(lista(S.d && S.d.runs)).forEach(function (r) { if (r.status !== 'cancelado') lista(r.order_numbers).forEach(function (x) { ocupados[String(x)] = 1; }); });
+  var ocupados = {}; lista(S.vivos).concat(lista(S.d && S.d.runs)).concat(lista(SEPPED && SEPPED.runs)).forEach(function (r) { if (r.status !== 'cancelado' && r.status !== 'conferencia') lista(r.order_numbers).forEach(function (x) { ocupados[String(x)] = 1; }); });
   var vals = []; Object.keys(runsDoTerminal()).forEach(function (c) { lista(runsDoTerminal()[c].order_numbers).forEach(function (x) { ocupados[String(x)] = 1; }); });
   var ped = function (x) { return d.orders.filter(function (o) { return o.n === String(x); })[0]; };
   lista(d.groups).forEach(function (g) {
@@ -258,11 +295,13 @@ function sepIniciar() {
   // primeira vez: mostra os pedidos que foram impressos junto e já deixa marcados; na segunda, inicia todos
   if (!SEPR.prev || SEPR.prev.base.join(',') !== nums.join(',')) { var ex = pedidosJuntos(nums); if (ex.length) { SEPR.prev = { base: nums, extra: ex }; desenhar(); return; } SEPR.prev = null; }
   if (SEPR.prev) nums = nums.concat(SEPR.prev.extra.filter(function (x) { return x.on; }).map(function (x) { return x.n; }));
-  SEPR.oc = true; desenhar();
-  X.enviar('POST', '/separation/runs', { order_numbers: nums, worker_id: SEPR.w.id, worker_code: SEPR.cod, direct: false, direct_status: 'conferencia', reason_type: null, reason_code: null, reason_text: '' }).then(function (j) {
-    var run = j && (j.run || j) || {}; SEPR.run = { id: run.id, order_numbers: lista(run.order_numbers).length ? run.order_numbers : nums, customer: run.customer || '', status: run.status || 'separando', started_at: run.started_at || new Date().toISOString() };
-    guardarRunDo(SEPR.cod, SEPR.run); SEPR.prev = null; SEPR.peds = ''; SEPR.itens = []; guardarSep(); sepFolhaItens(); var n1 = lista(SEPR.run.order_numbers).length; F.toast((n1 > 1 ? 'Pedidos ' : 'Pedido ') + lista(SEPR.run.order_numbers).join(', ') + (n1 > 1 ? ' iniciados · ' : ' iniciado · ') + (SEPR.w.name || ''));   // o pedido já vem impresso: não abre a folha
-  }).catch(function (e) { F.toast(e.message || 'Não consegui iniciar'); }).then(function () { SEPR.oc = false; desenhar(); });
+  // já mostra a tela do pedido; o site registra por trás (os botões liberam quando ele confirmar)
+  var tmp = { id: null, order_numbers: nums, customer: (pedSep(nums[0]) || {}).cli || '', status: 'separando', started_at: new Date().toISOString(), enviando: true }, cod = SEPR.cod;
+  SEPR.run = tmp; SEPR.prev = null; SEPR.peds = ''; SEPR.itens = []; sepFolhaItens(); desenhar();
+  X.enviar('POST', '/separation/runs', { order_numbers: nums, worker_id: SEPR.w.id, worker_code: cod, direct: false, direct_status: 'conferencia', reason_type: null, reason_code: null, reason_text: '' }).then(function (j) {
+    var run = j && (j.run || j) || {}; tmp.id = run.id; if (lista(run.order_numbers).length) tmp.order_numbers = run.order_numbers; if (run.customer) tmp.customer = run.customer; if (run.started_at) tmp.started_at = run.started_at; delete tmp.enviando;
+    guardarRunDo(cod, tmp); guardarSep(); var n1 = lista(tmp.order_numbers).length; F.toast((n1 > 1 ? 'Pedidos ' : 'Pedido ') + lista(tmp.order_numbers).join(', ') + (n1 > 1 ? ' iniciados' : ' iniciado') + ' no site');
+  }).catch(function (e) { if (SEPR.run === tmp) { SEPR.run = null; SEPR.peds = nums.join(' '); } F.toast((e.message || 'Não consegui iniciar') + ' · tente de novo'); }).then(function () { X.manter(desenhar); });
 }
 /** Folha de separação (a mesma da Impressão): abre junto ao iniciar e guarda os itens para o motivo da parada. */
 function sepFolha(imprimir) {
@@ -284,16 +323,23 @@ function sepTransicao(acao) {
     corpo.reason_type = cods.length ? 'produto' : 'outro'; corpo.reason_code = cods.length ? cods[0] : null;
     corpo.reason_text = (cods.length > 1 ? 'Itens: ' + cods.join(', ') + (txt ? ' · ' : '') : '') + (pz.outro && cods.length ? 'Outro: ' : '') + txt;
   }
+  if (!r.id) { F.toast('Ainda registrando no site, espere um instante'); return; }
   var go = function () {
-    X.enviar('POST', '/separation/runs/' + encodeURIComponent(r.id) + '/transition', corpo).then(function () {
-      var quem = SEPR.w && SEPR.w.name ? ' · ' + SEPR.w.name : '', np = lista(r.order_numbers).length, ped = (np > 1 ? 'Pedidos ' : 'Pedido ') + lista(r.order_numbers).join(', ');
-      if (acao === 'concluir' || acao === 'cancelar') guardarRunDo(SEPR.cod, null);
-      else { r.status = acao === 'pausar' ? 'parado' : 'separando'; r.reason_code = corpo.reason_code; r.reason_text = corpo.reason_text; guardarRunDo(SEPR.cod, r); }
-      if (acao === 'concluir' || acao === 'cancelar') { SEPR.run = null; SEPR.itens = []; } SEPR.pausa = null; guardarSep(); desenhar();
-      setTimeout(function () { var p = document.getElementById('sPed'); if (p) p.focus(); }, 60);
-      F.toast(ped + ' ' + (np > 1 ? { concluir: 'foram para conferência', cancelar: 'cancelados', pausar: 'parados', retomar: 'retomados' } : { concluir: 'foi para conferência', cancelar: 'cancelado', pausar: 'parado', retomar: 'retomado' })[acao] + quem);
-      if (S.aba === 'gestao') carregar(true);
-    }).catch(function (e) { F.toast(e.message || 'Não deu certo'); });
+    // muda a tela na hora e manda para o site por trás; se o site recusar, volta como estava e avisa
+    var cod = SEPR.cod, antes = JSON.parse(JSON.stringify(r)), fim = acao === 'concluir' || acao === 'cancelar';
+    var np = lista(r.order_numbers).length, ped = (np > 1 ? 'Pedidos ' : 'Pedido ') + lista(r.order_numbers).join(', ');
+    if (fim) { guardarRunDo(cod, null); SEPR.run = null; SEPR.itens = []; }
+    else { r.status = acao === 'pausar' ? 'parado' : 'separando'; r.reason_code = corpo.reason_code; r.reason_text = corpo.reason_text; r.enviando = true; guardarRunDo(cod, r); }
+    SEPR.pausa = null; guardarSep(); desenhar();
+    if (fim) setTimeout(function () { var p = document.getElementById('sPed'); if (p) p.focus(); }, 60);
+    F.toast(ped + ' ' + (np > 1 ? { concluir: 'foram para conferência', cancelar: 'cancelados', pausar: 'parados', retomar: 'retomados' } : { concluir: 'foi para conferência', cancelar: 'cancelado', pausar: 'parado', retomar: 'retomado' })[acao]);
+    X.enviar('POST', '/separation/runs/' + encodeURIComponent(antes.id) + '/transition', corpo).then(function () {
+      delete r.enviando; if (!fim) guardarRunDo(cod, r); X.manter(desenhar); if (S.aba === 'gestao') carregar(true);
+    }).catch(function (e) {
+      delete antes.enviando; guardarRunDo(cod, antes);
+      if (SEPR.cod === cod && (!SEPR.run || SEPR.run === r)) { SEPR.run = antes; guardarSep(); X.manter(desenhar); }
+      F.toast('O site não registrou (' + (e.message || 'erro') + '). ' + ped + ' voltou como estava · tente de novo');
+    });
   };
   if (acao === 'cancelar') { X.modal('Cancelar a separação?', 'Pedido ' + lista(r.order_numbers).join(', '), '', [['cancelar', 'Voltar', 'cl'], ['okSep', 'Cancelar separação', 'ro']]); window.__okSep = function () { X.fechar(); go(); }; }
   else go();
@@ -311,7 +357,7 @@ function abrirFolhas(grupos, imprimir) {
   if (imprimir) setTimeout(imp, 400);
 }
 document.addEventListener('click', function (ev) {
-  var t = ev.target.closest ? ev.target.closest('#sEntrar,#sSair,#sIniciar,#sFolha,#sPausar,#pVoltar,[data-tr],[data-aba2]') : null; if (!t || t.disabled) return;
+  var t = ev.target.closest ? ev.target.closest('#sEntrar,#sSair,#sIniciar,#sFolha,#sPausar,#pVoltar,#pAdd,[data-tr],[data-aba2]') : null; if (!t || t.disabled) return;
   if (t.hasAttribute('data-aba2')) { S.aba = t.getAttribute('data-aba2'); X.lembrar('sep_aba', S.aba); desenhar(); if (S.aba === 'gestao' && !S.d) carregar(); return; }
   if (t.id === 'sEntrar') sepEntrar();
   if (t.id === 'sSair') { if (SEPR.run) guardarRunDo(SEPR.cod, SEPR.run); sairDoPerfil(''); }
@@ -319,13 +365,20 @@ document.addEventListener('click', function (ev) {
   if (t.id === 'sFolha') sepFolha(false);
   if (t.id === 'sPausar') { SEPR.pausa = { it: {}, outro: false }; if (!SEPR.itens.length) sepFolhaItens(); desenhar(); }
   if (t.id === 'pVoltar') { SEPR.pausa = null; desenhar(); }
+  if (t.id === 'pAdd') pAdicionar();
   if (t.hasAttribute('data-tr')) sepTransicao(t.getAttribute('data-tr'));
 });
+function pAdicionar() {
+  var c = (X.val('pCodAdd') || '').trim().toUpperCase(); if (!c || !SEPR.pausa) return;
+  var i = SEPR.itens.filter(function (x) { return x.code.toUpperCase() === c || String(x.barcode || '') === c; })[0];
+  SEPR.pausa.txt = X.val('pTxt'); SEPR.pausa.it[i ? i.code : c] = 1; desenhar();
+  setTimeout(function () { var p = document.getElementById('pCodAdd'); if (p) p.focus(); }, 30);
+}
 function sepFolhaItens() {   // itens do pedido para escolher o produto da parada (sem abrir a folha)
   var r = SEPR.run; if (!r) return;
   // primeiro tenta a lista da Impressão que o app já tem (na hora); senão pergunta ao site
-  var d = window.LG && LG.dadosImp ? LG.dadosImp() : null, achou = false;
-  if (d) lista(r.order_numbers).forEach(function (nn) { var o = d.orders.filter(function (x) { return x.n === String(nn); })[0]; if (!o || !o.it) return; achou = true; if (!r.customer) r.customer = o.cli;
+  var achou = false;
+  lista(r.order_numbers).forEach(function (nn) { var o = pedSep(nn); if (!o || !o.it) return; achou = true; if (!r.customer) r.customer = o.cli;
     o.it.concat(lista(o.tr)).forEach(function (i) { if (!SEPR.itens.some(function (x) { return x.code === i[0] && x.ped === o.n; })) SEPR.itens.push({ ped: o.n, code: i[0], description: i[1], quantity: i[2], unit: i[3], location: i[4] }); }); });
   if (achou) { guardarSep(); X.manter(desenhar); return; }
   X.enviar('POST', '/logistics/printing/prepare', { order_numbers: lista(r.order_numbers), join_open_orders: false, excluded_networks: [] }).then(function (j) {
@@ -337,6 +390,7 @@ document.addEventListener('keydown', function (ev) {
   if (ev.key !== 'Enter') return;
   if (ev.target.id === 'sCod') { ev.preventDefault(); sepEntrar(); }
   if (ev.target.id === 'sPed') { ev.preventDefault(); sepIniciar(); }
+  if (ev.target.id === 'pCodAdd') { ev.preventDefault(); pAdicionar(); }
 });
 document.addEventListener('change', function (ev) {
   var jk = ev.target.getAttribute && ev.target.getAttribute('data-junto'); if (jk != null && SEPR.prev) { SEPR.prev.extra[+jk].on = ev.target.checked; X.manter(desenhar); return; }
@@ -347,6 +401,24 @@ document.addEventListener('change', function (ev) {
 });
 document.addEventListener('input', function (ev) { if (ev.target.id === 'pTxt' && SEPR.pausa) SEPR.pausa.txt = ev.target.value; if (ev.target.id === 'sPed') { SEPR.peds = ev.target.value; if (SEPR.prev) { SEPR.prev = null; X.manter(desenhar); } } });
 
+var NOME_EV = { iniciar: 'Iniciou', pausar: 'Parou', retomar: 'Retomou', concluir: 'Foi para conferência', cancelar: 'Cancelou', 'admin-close': 'Finalizado pelo gestor', admin_close: 'Finalizado pelo gestor' };
+/** Produtos dos pedidos da separação (gestor abre a linha e vê o que tem para separar; o que parou fica marcado). */
+function produtosRun(r) {
+  var cs = codsParada(r), d = window.LG && LG.dadosImp ? LG.dadosImp() : null, h = '<div class="prods">', tem = false;
+  lista(r.order_numbers).forEach(function (nn) {
+    var o = pedSep(nn), vi = d && d.orders.filter(function (x) { return x.n === String(nn); })[0];
+    var its = o && o.it ? o.it.concat(lista(o.tr)) : null;
+    h += '<p class="prodsP">Pedido #' + F.esc(nn) + (o && o.cli ? ' · ' + F.esc(o.cli) : '') + (vi && vi.v ? ' · ' + F.brl(vi.v) : '') + (its ? ' · ' + its.length + ' ite' + (its.length > 1 ? 'ns' : 'm') : '') + '</p>';
+    if (!its) { h += '<p class="cs" style="margin:2px 0 6px">Lista de produtos ainda chegando do site…</p>'; return; }
+    tem = true;
+    h += its.slice().sort(function (a, b) { return String(a[4] || '').localeCompare(String(b[4] || ''), 'pt-BR', { numeric: true }); }).map(function (i) {
+      var par = cs.indexOf(String(i[0])) >= 0;
+      return '<div class="prodL' + (par ? ' par' : '') + '"><span><b>' + F.esc(i[1] || i[0]) + '</b><small>' + F.esc(i[0]) + (i[4] ? ' · local ' + F.esc(i[4]) : '') + (par ? ' · <em>parou aqui</em>' : '') + '</small></span><b>' + F.esc(i[2]) + ' ' + F.esc(i[3] || '') + '</b></div>';
+    }).join('');
+  });
+  if (!tem) carregarSepPed();
+  return h + '</div>';
+}
 function linhaRun(r) {
   var e = ST[r.status] || [r.status || '—', ''], ab = S.ab[r.id], hs = S.hist[r.id];
   var h = '<div class="run"><div class="t" data-run="' + F.esc(r.id) + '"><div class="c"><b>' + lista(r.order_numbers).map(function (x) { return '#' + F.esc(x); }).join(', ') + ' · ' + F.esc(r.customer || '') + '</b>' +
@@ -354,10 +426,11 @@ function linhaRun(r) {
     (r.reason_code || r.reason_text ? motivoChips(r) : '') +
     '<span class="bdg ' + e[1] + '">' + e[0] + '</span>' + (n(r.pause_count) ? '<span class="bdg la">' + n(r.pause_count) + ' parada(s)</span>' : '') + (r.admin_closed ? '<span class="bdg">encerrada pelo gestor</span>' : '') +
     '</div><div class="v" style="text-align:right;font-weight:700;white-space:nowrap">' + minutos(dur(r)) + '</div></div>';
+  if (ab) h += produtosRun(r);
   if (ab && (r.status === 'separando' || r.status === 'parado')) h += '<div class="hist" style="margin-top:8px"><b>Finalizar pelo gestor</b><textarea id="obs_' + F.esc(r.id) + '" rows="2" maxlength="500" placeholder="Observação (obrigatória)" style="width:100%;box-sizing:border-box;margin:6px 0;border:1px solid var(--ln2);border-radius:10px;padding:8px;font:inherit;background:var(--sf);color:var(--tx)">' + F.esc(S.obs[r.id] || '') + '</textarea>' +
     '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ro mini" data-fechar="' + F.esc(r.id) + '|concluir">Concluir · foi para conferência</button><button class="btn cl mini" data-fechar="' + F.esc(r.id) + '|cancelar">Cancelar separação</button></div></div>';
   if (ab) h += '<div class="hist">' + (hs === 'c' || hs == null ? 'Carregando o histórico…' : hs === 'e' ? 'Não consegui carregar o histórico.' :
-    (lista(hs.events || hs.history || hs).map(function (ev) { return '<div><b>' + F.esc(ev.event_type || ev.action || ev.type || '') + '</b> · ' + X.dh(ev.occurred_at || ev.created_at) + (ev.actor_display_name || ev.actor ? ' · ' + F.esc(ev.actor_display_name || ev.actor) : '') + (ev.reason_text || ev.observation ? '<br>' + F.esc(ev.reason_text || ev.observation) : '') + '</div>'; }).join('') || 'Sem histórico.')) + '</div>';
+    (lista(hs.events || hs.history || hs).map(function (ev) { var tp = ev.event_type || ev.action || ev.type || '', qd = ev.occurred_at || ev.created_at || ev.at || ev.timestamp; return '<div><b>' + F.esc(NOME_EV[tp] || tp) + '</b>' + (qd ? ' · ' + X.dh(qd) : '') + (ev.actor_display_name || ev.worker_name || ev.actor || ev.actor_login ? ' · ' + F.esc(ev.actor_display_name || ev.worker_name || ev.actor || ev.actor_login) : '') + (ev.reason_text || ev.observation ? '<br>' + F.esc(ev.reason_text || ev.observation) : '') + '</div>'; }).join('') || 'Sem histórico.')) + '</div>';
   return h + '</div>';
 }
 function abrirRun(id) {
@@ -415,6 +488,7 @@ desenhar(); if (S.aba === 'gestao' && S.gestor) carregar();
 X.opc('/separation/management-access').then(function (a) { var g = !!(a && a.allowed === true); X.lembrar('sep_gestor', g ? '1' : ''); if (g !== S.gestor) { S.gestor = g; desenhar(); } });
 setTimeout(function () { var c = document.getElementById(SEPR.w ? 'sPed' : 'sCod'); if (c && window.innerWidth > 560) c.focus(); }, 200);
 // lista da Impressão por trás: itens da parada e pedidos impressos juntos (para abrir junto)
-setTimeout(function () { try { if (window.LG && LG.preImp) LG.preImp(); } catch (e) { } }, 1500);
+setTimeout(function () { carregarSepPed(); try { if (window.LG && LG.preImp) LG.preImp(); } catch (e) { } }, 800);
+setInterval(function () { if (!document.hidden) carregarSepPed(); }, 3 * 60000);
 </script>
 </body></html>
