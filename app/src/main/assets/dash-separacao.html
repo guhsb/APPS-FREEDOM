@@ -204,7 +204,7 @@ function carregarSepPed() {
     Object.keys(gs).forEach(function (k) { gl.push(gs[k]); });
     SEPPED = { em: Date.now(), groups: gl,
       orders: lista(j && j.orders).map(function (o) { return { n: String(o.number), cli: o.customer, cod: String(o.customer_code || ''), st: o.stage, so: !!o.alone, it: lista(o.items).map(itemArr), tr: lista(o.exchanges).map(itemArr) }; }),
-      runs: lista(j && j.runs).filter(function (r) { return r.status === 'separando' || r.status === 'parado'; }).map(function (r) { return { id: r.id, order_numbers: lista(r.order_numbers).map(String), status: r.status, worker_id: r.worker_id, worker_name: r.worker_name, customer: r.customer, started_at: r.started_at, reason_code: r.reason_code, reason_text: r.reason_text }; }) };
+      runs: lista(j && j.runs).filter(function (r) { return r.status !== 'cancelado'; }).map(function (r) { return { id: r.id, order_numbers: lista(r.order_numbers).map(String), status: r.status, worker_id: r.worker_id, worker_name: r.worker_name, customer: r.customer, started_at: r.started_at, ended_at: r.ended_at, reason_code: r.reason_code, reason_text: r.reason_text }; }) };
     try { localStorage.setItem('sep_ped_v1', JSON.stringify(SEPPED)); } catch (e) { try { SEPPED.orders.forEach(function (o) { o.tr = []; }); localStorage.setItem('sep_ped_v1', JSON.stringify(SEPPED)); } catch (x) { } }
     if (SEPR.run && !SEPR.itens.length) sepFolhaItens();
     if (SEPR.pausa || SEPR.prev) X.manter(desenhar);
@@ -290,8 +290,23 @@ function pedidosJuntos(nums) {
   nums.forEach(function (x) { var o = ped(x); if (!o) return; d.orders.forEach(function (y) { if (y.cod === o.cod && y.st === 'impresso' && !ja[y.n] && !por[y.n]) por[y.n] = 'mesmo cliente, já impresso'; }); });
   return Object.keys(por).filter(function (x) { var o = ped(x); return !ocupados[x] && (!o || o.st === 'impresso' || o.st === 'imprimir'); }).map(function (x) { var o = ped(x) || {}; return { n: x, cli: o.cli, nit: o.nit, por: por[x], on: true }; }).sort(function (a, b) { return a.por.indexOf('grupo') >= 0 ? -1 : 1; });
 }
+/** Separações (do app e do site) em que o pedido aparece: a mais recente de cada pedido. */
+function runDoPedido(nn) {
+  nn = String(nn); var m = runsDoTerminal(), todas = lista(SEPPED && SEPPED.runs).concat(lista(S.vivos), lista(S.d && S.d.runs));
+  Object.keys(m).forEach(function (c) { todas.push(m[c]); });
+  return todas.filter(function (r) { return r && r.status !== 'cancelado' && lista(r.order_numbers).map(String).indexOf(nn) >= 0; })
+    .sort(function (a, b) { return String(b.started_at || '') < String(a.started_at || '') ? -1 : 1; })[0] || null;
+}
 function sepIniciar() {
   var nums = (X.val('sPed') || '').split(/[^0-9]+/).filter(Boolean); SEPR.peds = X.val('sPed'); if (!nums.length) { F.toast('Digite o número do pedido'); return; }
+  // o mesmo pedido não abre duas vezes: em separação/parado com alguém bloqueia; já separado ou conferido pede confirmação
+  var ocupado = nums.map(function (nn) { var r = runDoPedido(nn); return r && (r.status === 'separando' || r.status === 'parado') ? [nn, r] : null; }).filter(Boolean);
+  if (ocupado.length) { var oc = ocupado[0]; F.toast('Pedido #' + oc[0] + ' já está ' + (oc[1].status === 'parado' ? 'parado' : 'em separação') + ' com ' + (oc[1].worker_name || 'outro separador') + (oc[1].started_at ? ' desde ' + X.dh(oc[1].started_at) : '') + '. Não dá para abrir de novo.'); return; }
+  var feito = nums.map(function (nn) { var r = runDoPedido(nn), o = pedSep(nn); return r && r.status === 'conferencia' ? [nn, 'já foi separado por ' + (r.worker_name || '—') + (r.ended_at ? ' em ' + X.dh(r.ended_at) : '')] : o && (o.st === 'conferido' || o.st === 'faturado') ? [nn, 'já está ' + o.st] : null; }).filter(Boolean);
+  if (feito.length && SEPR.denovo !== nums.join(',')) {
+    X.modal('Separar de novo?', feito.map(function (f) { return 'Pedido #' + F.esc(f[0]) + ' ' + F.esc(f[1]); }).join('<br>'), '<p class="cs" style="margin:0">Só continue se o gestor pediu para separar de novo.</p>', [['cancelar', 'Não', 'cl'], ['okSep', 'Separar de novo', 'ro']]);
+    window.__okSep = function () { X.fechar(); SEPR.denovo = nums.join(','); sepIniciar(); }; return;
+  }
   // primeira vez: mostra os pedidos que foram impressos junto e já deixa marcados; na segunda, inicia todos
   if (!SEPR.prev || SEPR.prev.base.join(',') !== nums.join(',')) { var ex = pedidosJuntos(nums); if (ex.length) { SEPR.prev = { base: nums, extra: ex }; desenhar(); return; } SEPR.prev = null; }
   if (SEPR.prev) nums = nums.concat(SEPR.prev.extra.filter(function (x) { return x.on; }).map(function (x) { return x.n; }));
