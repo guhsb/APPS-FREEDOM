@@ -26,14 +26,22 @@ var Dash = (function () {
 
   // ---- site (só GET) ----
   /** Busca no site; 204 = vazio. Falha vira erro com a mensagem do site. */
-  X.get = function (caminho) {
-    var limite = new Promise(function (ok, falha) { setTimeout(function () { var e = new Error('O site demorou demais para responder. Toque em Tentar.'); e.status = 0; falha(e); }, /\/(printing|separation)\/|\/finance\/delinquency/.test(caminho) ? 150000 : 60000); });   // Impressão/Separação/Inadimplência demoram no site
+  X.get = function (caminho, _tent) {
+    var lim = /\/(printing|separation)\/|\/finance\/delinquency/.test(caminho) ? 150000 : 60000;
+    var limite = new Promise(function (ok, falha) { setTimeout(function () { var e = new Error('O site demorou demais para responder. Toque em Tentar.'); e.status = 0; falha(e); }, lim); });
     return Promise.race([F.api('GET', caminho), limite]).then(function (r) {
-      if (r.status === 200) return r.json || {};
-      if (r.status === 204) return {};
+      if (r.status === 200 || r.status === 204) { X.siteRuim = 0; return r.json || {}; }
+      // site sobrecarregado (502/503/504): espera e tenta de novo sozinho, até 2 vezes, antes de mostrar erro
+      if ((r.status === 502 || r.status === 503 || r.status === 504) && (_tent || 0) < 2) {
+        X.siteRuim = Date.now();
+        return new Promise(function (ok) { setTimeout(ok, (_tent ? 20000 : 8000)); }).then(function () { return X.get(caminho, (_tent || 0) + 1); });
+      }
+      if (r.status >= 500) X.siteRuim = Date.now();
       var e = new Error(F.erroApi ? F.erroApi(r, 'Não consegui carregar') : 'Não consegui carregar (HTTP ' + r.status + ')'); e.status = r.status; throw e;
     });
   };
+  /** O site deu 5xx há pouco (para as telas não pedirem coisas pesadas enquanto ele se recupera). */
+  X.siteSobrecarregado = function (ms) { return X.siteRuim && Date.now() - X.siteRuim < (ms || 120000); };
   /** Igual, mas falha vira objeto vazio (partes extras não derrubam a tela). */
   X.opc = function (caminho) { return X.get(caminho).catch(function () { return {}; }); };
 
@@ -180,7 +188,8 @@ var Dash = (function () {
   /** Envia uma alteração; 2xx devolve o JSON (ou null), erro vira Error com a mensagem certa. */
   X.enviar = function (metodo, caminho, corpo, msg409) {
     return F.api(metodo, caminho, corpo).then(function (r) {
-      if (r.status >= 200 && r.status < 300) return r.json;
+      if (r.status >= 200 && r.status < 300) { X.siteRuim = 0; return r.json; }
+      if (r.status >= 500) X.siteRuim = Date.now();
       var det = r.json && r.json.detail, m;
       if (r.status === 409) m = msg409 || (typeof det === 'string' && det) || 'O registro foi alterado por outra pessoa. Atualize a tela.';
       else if (det && typeof det === 'object' && !Array.isArray(det) && det.message) m = det.message;

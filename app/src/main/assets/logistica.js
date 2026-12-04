@@ -892,7 +892,7 @@ var LG = (function () {
   }
   function noPasso(et) { var rp = runsPorPedido(); return function (o) { return passo(o, rp) === et; }; }
   // com a Impressão aberta, confere a Separação a cada 1 min (quem começou, parou ou terminou)
-  setInterval(function () { if (impNaTela() && st('imp').d && !document.hidden) carregarRuns(); }, 60000);
+  setInterval(function () { if (impNaTela() && st('imp').d && !document.hidden && !(X.siteSobrecarregado && X.siteSobrecarregado(180000))) carregarRuns(); }, 3 * 60000);   // de 3 em 3 min e não quando o site está sobrecarregado
   function carregarRuns() {   // a Separação também é lenta no site: guarda a última e atualiza por trás
     var s = st('imp'); if (s._cr) return; if (!s.runs) { try { s.runs = JSON.parse(localStorage.getItem('imp_runs_v1') || 'null'); } catch (e) { } }
     var de = new Date(Date.now() - 20 * 864e5).toISOString().slice(0, 10);

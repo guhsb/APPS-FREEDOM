@@ -42,6 +42,8 @@ class Api(private val email: String, private val senha: String, cookieInicial: S
         // Impressão, Separação e Inadimplência: o site leva 20–40 s para montar; as outras respostas são rápidas
         c.readTimeout = if (caminho.contains("/printing/") || caminho.contains("/separation/") || caminho.contains("/finance/delinquency")) 120_000 else 25000
         c.setRequestProperty("Accept", "application/json")
+        // identifica o app (igual ao PC/Mac): sem isso o Android sai como "Dalvik/…" e o servidor do site pode recusar com 503
+        c.setRequestProperty("User-Agent", "Freedom-Android/" + android.os.Build.VERSION.RELEASE)
         if (cookie.isNotEmpty()) c.setRequestProperty("Cookie", cookie)
         return c
     }
