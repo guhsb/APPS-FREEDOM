@@ -241,7 +241,6 @@ function telaSeparador() {
   var r = SEPR.run;
   if (!r) {
     h += '<div class="card"><p class="ct">Qual pedido você vai separar?</p><p class="cs">Bipe ou digite cada pedido · pode juntar vários e depois toque em Iniciar.</p>' +
-      (SEPPED ? '' : '<p class="cs" style="margin:6px 0 0;color:var(--tx-laranja,#9a5a06)">' + F.ic('relogio') + ' Buscando a lista de pedidos no site (está lento)… os pedidos juntos do cliente aparecem quando ela chegar.</p>') +
       '<div style="display:flex;gap:8px;margin-top:8px"><input id="sPed" inputmode="numeric" type="tel" autocomplete="off" value="' + F.esc(SEPR.peds) + '" placeholder="' + (lista(SEPR.lst).length ? 'Próximo pedido' : 'Nº do pedido') + '" style="flex:1;min-width:0;font-size:20px;border:1px solid var(--ln2);border-radius:12px;padding:10px;background:var(--sf);color:var(--tx)"><button class="btn cl" id="sAddPed" style="flex:0 0 auto">+ Pedido</button></div>' +
       (lista(SEPR.lst).length ? '<div class="pedL">' + SEPR.lst.map(function (nn) { var o = pedSep(nn); return '<span class="pedC"><b>#' + F.esc(nn) + '</b>' + (o && o.cli ? '<small>' + F.esc(String(o.cli).slice(0, 22)) + '</small>' : '') + '<button data-tirarped="' + F.esc(nn) + '" aria-label="Tirar">×</button></span>'; }).join('') + '</div>' : '') +
       '<button class="btn ro" style="width:100%;margin-top:8px" id="sIniciar"' + (SEPR.oc ? ' disabled' : '') + '>' + (function () { var n = lista(SEPR.lst).length + (SEPR.prev ? SEPR.prev.extra.filter(function (x) { return x.on; }).length : 0); return n > 1 ? 'Iniciar ' + n + ' pedidos' : 'Iniciar separação'; })() + '</button>' +
@@ -267,6 +266,7 @@ function telaSeparador() {
         '<textarea id="pTxt" rows="2" maxlength="400" placeholder="' + (pz.outro && !nIt ? 'Escreva o motivo (obrigatório)' : 'Detalhe (opcional) · ex.: avariado, sem etiqueta') + '">' + F.esc(pz.txt || '') + '</textarea>' +
         '<div class="pzB"><button class="btn ro" data-tr="pausar">' + (nIt ? 'Parar · ' + nIt + ' ite' + (nIt > 1 ? 'ns' : 'm') + (pz.outro ? ' + outro' : '') : pz.outro ? 'Parar · outro motivo' : 'Parar') + '</button><button class="btn cl" id="pVoltar">Voltar</button></div></div>';
     } else {
+      if (SEPR.erro) h += '<div class="aviso" style="margin-top:10px">' + F.ic('alerta') + '<span>' + F.esc(SEPR.erro) + '</span></div>';
       if (r.enviando) h += '<p class="cs" style="margin:10px 0 0">' + (r.id ? 'Enviando para o site…' : 'Registrando no site… pode continuar, o app envia assim que o site responder') + '</p>';
       h += '<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:12px" class="sepBt">' + (r.status === 'parado' ? '<button class="btn ro" data-tr="retomar">Retomar</button>' : '<button class="btn ro" data-tr="concluir">Foi para conferência</button><button class="btn cl" id="sPausar">Parar</button>') +
         '<button class="btn cl" data-tr="cancelar" style="grid-column:1/-1">Cancelar separação</button></div>';
@@ -322,7 +322,8 @@ function addPed() {
   SEPR.peds = ''; atualizarJuntos(); desenhar();
   setTimeout(function () { var p = document.getElementById('sPed'); if (p) p.focus(); }, 30);
 }
-function atualizarJuntos() {
+function atualizarJuntos() { SEPR.prev = null; }   // juntar pelo cliente saiu: o separador bipa cada pedido no "+ Pedido"
+function atualizarJuntosAntigo() {
   var ant = {}; if (SEPR.prev) SEPR.prev.extra.forEach(function (x) { ant[x.n] = x.on; });
   var ex = lista(SEPR.lst).length ? pedidosJuntos(SEPR.lst) : [];
   ex.forEach(function (x) { if (ant[x.n] != null) x.on = ant[x.n]; });
@@ -343,10 +344,6 @@ function sepIniciar() {
     window.__okSep = function () { X.fechar(); SEPR.denovo = nums.join(','); sepIniciar(); }; return;
   }
   // primeira vez: mostra os pedidos que foram impressos junto e já deixa marcados; na segunda, inicia todos
-  if (!SEPPED && !(window.LG && LG.dadosImp && LG.dadosImp()) && SEPR.soEste !== nums.join(',')) {
-    X.modal('A lista do site ainda não chegou', 'Sem ela o app não sabe quais outros pedidos do cliente vão junto.', '<p class="cs" style="margin:0">Espere a lista chegar ou inicie só ' + (nums.length > 1 ? 'estes pedidos' : 'este pedido') + ' (os outros você bipa junto antes de iniciar).</p>', [['cancelar', 'Esperar', 'cl'], ['okSep', 'Iniciar só ' + (nums.length > 1 ? 'estes' : 'este'), 'ro']]);
-    window.__okSep = function () { X.fechar(); SEPR.soEste = nums.join(','); sepIniciar(); }; carregarSepPed(); return;
-  }
   if (!SEPR.prev || SEPR.prev.base.join(',') !== nums.join(',')) atualizarJuntos();
   if (SEPR.prev) nums = nums.concat(SEPR.prev.extra.filter(function (x) { return x.on; }).map(function (x) { return x.n; }));
   // já mostra a tela do pedido; o site registra por trás (os botões liberam quando ele confirmar)
@@ -380,7 +377,7 @@ function sepTransicao(acao) {
   }
   var go = function () {
     // muda a tela na hora e manda para o site por trás; se o site recusar, volta como estava e avisa
-    var cod = SEPR.cod, antes = JSON.parse(JSON.stringify(r)), fim = acao === 'concluir' || acao === 'cancelar';
+    SEPR.erro = ''; var cod = SEPR.cod, antes = JSON.parse(JSON.stringify(r)), fim = acao === 'concluir' || acao === 'cancelar';
     var np = lista(r.order_numbers).length, ped = (np > 1 ? 'Pedidos ' : 'Pedido ') + lista(r.order_numbers).join(', ');
     if (fim) { guardarRunDo(cod, null); if (antes.id) marcarFechada(antes.id, acao === 'concluir' ? 'conferencia' : 'cancelado'); SEPR.run = null; SEPR.itens = []; }
     else { r.status = acao === 'pausar' ? 'parado' : 'separando'; r.reason_code = corpo.reason_code; r.reason_text = corpo.reason_text; r.enviando = true; guardarRunDo(cod, r); }
@@ -390,7 +387,11 @@ function sepTransicao(acao) {
     // ainda sem o número da separação (o site está registrando o início): entra na fila e vai assim que ele responder
     var mandar = function (id) {
       if (fim) marcarFechada(id, acao === 'concluir' ? 'conferencia' : 'cancelado');
-      return X.enviar('POST', '/separation/runs/' + encodeURIComponent(id) + '/transition', corpo).then(function () {
+      var tr = X.enviar('POST', '/separation/runs/' + encodeURIComponent(id) + '/transition', corpo);
+      if (fim && S.gestor === true) tr = tr.catch(function () {   // recusado na tela do separador: o gestor encerra direto
+        return X.enviar('POST', '/separation/runs/' + encodeURIComponent(id) + '/admin-close', { action: acao, observation: (acao === 'cancelar' ? 'Cancelado' : 'Concluído') + ' no app pelo separador ' + ((SEPR.w && SEPR.w.name) || cod) });
+      });
+      return tr.then(function () {
         delete r.enviando; if (!fim && SEPR.run === r) guardarRunDo(cod, r); X.manter(desenhar); if (S.aba === 'gestao') carregar(true);
       }).catch(falhou);
     };
@@ -398,7 +399,8 @@ function sepTransicao(acao) {
     function falhou(e) {
       delete antes.enviando; guardarRunDo(cod, antes); if (fim) { var f0 = fechadas(); delete f0[antes.id]; try { localStorage.setItem('sep_fechadas', JSON.stringify(f0)); } catch (x) { } }
       if (SEPR.cod === cod && (!SEPR.run || SEPR.run === r)) { SEPR.run = antes; guardarSep(); X.manter(desenhar); }
-      F.toast('O site não registrou (' + (e.message || 'erro') + '). ' + ped + ' voltou como estava · tente de novo');
+      SEPR.erro = 'O site não aceitou ' + ({ concluir: 'mandar para conferência', cancelar: 'cancelar', pausar: 'parar', retomar: 'retomar' }[acao]) + ': ' + (e.message || 'erro') + (fim && S.gestor !== true ? ' · peça para o gestor encerrar pelo Painel de gestão' : ' · tente de novo'); X.manter(desenhar);
+      F.toast('O site não registrou · ' + ped + ' voltou como estava');
     }
   };
   if (acao === 'cancelar') { X.modal('Cancelar a separação?', 'Pedido ' + lista(r.order_numbers).join(', '), '', [['cancelar', 'Voltar', 'cl'], ['okSep', 'Cancelar separação', 'ro']]); window.__okSep = function () { X.fechar(); go(); }; }

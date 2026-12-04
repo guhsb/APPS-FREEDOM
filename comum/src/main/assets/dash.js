@@ -182,7 +182,7 @@ var Dash = (function () {
     return F.api(metodo, caminho, corpo).then(function (r) {
       if (r.status >= 200 && r.status < 300) return r.json;
       var det = r.json && r.json.detail, m;
-      if (r.status === 409) m = msg409 || 'O registro foi alterado por outra pessoa. Atualize a tela.';
+      if (r.status === 409) m = msg409 || (typeof det === 'string' && det) || 'O registro foi alterado por outra pessoa. Atualize a tela.';
       else if (det && typeof det === 'object' && !Array.isArray(det) && det.message) m = det.message;
       else if (r.status === 403) m = 'Seu login não tem permissão para esta alteração no site.';
       else if (r.status === 0) m = r.texto || 'Sem conexão com o site.';
