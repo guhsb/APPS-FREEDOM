@@ -1018,7 +1018,11 @@ var LG = (function () {
   /** Redes que não vão para impressão (várias; fica guardado no aparelho). */
   function semRedes() { var s = st('imp'); if (!s.semRedes) { try { s.semRedes = JSON.parse(localStorage.getItem('imp_semredes') || '[]'); } catch (e) { s.semRedes = []; } } return s.semRedes; }
   function guardaSemRedes() { try { localStorage.setItem('imp_semredes', JSON.stringify(semRedes())); } catch (e) { } }
-  function foraImp(o) { return semRedes().indexOf(o.rede || 'SEM REDE') >= 0; }
+  // cliente e pedido fora da impressão: o site não tem bloqueio para eles, então o app guarda (neste aparelho) e não deixa imprimir
+  function listaLocal(k) { var s = st('imp'); if (!s[k]) { try { s[k] = JSON.parse(localStorage.getItem('imp_' + k) || '[]'); } catch (e) { s[k] = []; } } return s[k]; }
+  function guardaLocal(k) { try { localStorage.setItem('imp_' + k, JSON.stringify(listaLocal(k))); } catch (e) { } }
+  function foraImp(o) { return semRedes().indexOf(o.rede || 'SEM REDE') >= 0 || listaLocal('semcli').indexOf(String(o.cod)) >= 0 || listaLocal('semped').indexOf(String(o.n)) >= 0; }
+  function motivoFora(o) { return listaLocal('semped').indexOf(String(o.n)) >= 0 ? 'pedido fora da impressão' : listaLocal('semcli').indexOf(String(o.cod)) >= 0 ? 'cliente fora da impressão' : 'rede fora da impressão'; }
   function imprimivel(o) { return !foraImp(o) && !o.bloq.length; }
   /** Aviso "Antes de imprimir": redes fora, produtos bloqueados (e quantos pedidos cada um segura) e liberações. */
   function avisoImp(s) {
@@ -1027,6 +1031,15 @@ var LG = (function () {
     semRedes().forEach(function (r) {
       var ps = l.filter(function (o) { return (o.rede || 'SEM REDE') === r; });
       lin.push([1e6 + ps.length, '<div class="avL ro"><i>' + F.ic('alerta') + '</i><p><b>Rede ' + F.esc(r) + ' fora da impressão</b><span>' + (ps.length ? ps.length + ' pedido' + (ps.length > 1 ? 's' : '') + ' esperando · ' + X.k(soma(ps)) : 'nenhum pedido para imprimir agora') + '</span></p><div class="avA"><button class="btn cl mini" data-act="impRedeVolta" data-v="' + F.esc(r) + '">Voltar a imprimir</button></div></div>']);
+    });
+    listaLocal('semcli').forEach(function (c) {
+      var ps = l.filter(function (o) { return String(o.cod) === c; }), nome = (lista(s.d.orders).filter(function (o) { return String(o.cod) === c; })[0] || {}).cli || '';
+      lin.push([1e6 + ps.length, '<div class="avL ro"><i>' + F.ic('alerta') + '</i><p><b>Cliente ' + F.esc(c) + (nome ? ' / ' + F.esc(nome) : '') + ' fora da impressão</b><span>' + (ps.length ? ps.length + ' pedido' + (ps.length > 1 ? 's' : '') + ' esperando · ' + X.k(soma(ps)) : 'nenhum pedido para imprimir agora') + '</span></p><div class="avA"><button class="btn cl mini" data-act="impLocalVolta" data-v="semcli|' + F.esc(c) + '">Voltar a imprimir</button></div></div>']);
+    });
+    listaLocal('semped').forEach(function (n) {
+      var o = lista(s.d.orders).filter(function (x) { return x.n === n; })[0];
+      if (o && o.st !== 'imprimir' && o.st !== 'travado') return;
+      lin.push([1e6, '<div class="avL ro"><i>' + F.ic('alerta') + '</i><p><b>Pedido #' + F.esc(n) + ' fora da impressão</b><span>' + (o ? F.esc(o.cod) + ' / ' + F.esc(o.cli || '') + ' · ' + X.k(o.v) : 'não está na lista agora') + '</span></p><div class="avA"><button class="btn cl mini" data-act="impLocalVolta" data-v="semped|' + F.esc(n) + '">Voltar a imprimir</button></div></div>']);
     });
     lista(s.d.blocks).forEach(function (b) {
       var ps = l.filter(function (o) { return o.bloq.indexOf(b.code) >= 0; });
@@ -1037,14 +1050,29 @@ var LG = (function () {
     if (!lin.length) return '';
     // muitos avisos: mostra os 3 que mais seguram pedidos e um resumo; o resto abre no "Ver todos"
     lin.sort(function (a, b) { return b[0] - a[0]; });
-    var nr = semRedes().length, nb = lista(s.d.blocks).length, presos = l.filter(function (o) { return foraImp(o) || o.bloq.length; }).length, MAX = 3, ver = s.avTodos ? lin.length : MAX;
-    var resumo = [nr ? nr + (nr > 1 ? ' redes fora' : ' rede fora') : '', nb ? nb + (nb > 1 ? ' produtos bloqueados' : ' produto bloqueado') : '', nl ? nl + ' liberaç' + (nl > 1 ? 'ões' : 'ão') : ''].filter(Boolean).join(' · ');
+    var nr = semRedes().length, nc = listaLocal('semcli').length, np = listaLocal('semped').length, nb = lista(s.d.blocks).length, presos = l.filter(function (o) { return foraImp(o) || o.bloq.length; }).length, MAX = 3, ver = s.avTodos ? lin.length : MAX;
+    var resumo = [nr ? nr + (nr > 1 ? ' redes fora' : ' rede fora') : '', nc ? nc + (nc > 1 ? ' clientes fora' : ' cliente fora') : '', np ? np + (np > 1 ? ' pedidos fora' : ' pedido fora') : '', nb ? nb + (nb > 1 ? ' produtos bloqueados' : ' produto bloqueado') : '', nl ? nl + ' liberaç' + (nl > 1 ? 'ões' : 'ão') : ''].filter(Boolean).join(' · ');
     return '<div class="card avImp"><div class="avT"><b>Antes de imprimir</b><span>' + resumo + '</span></div>' +
       (presos ? '<p class="avR">' + presos + ' pedido' + (presos > 1 ? 's' : '') + ' para imprimir ' + (presos > 1 ? 'estão segurados' : 'está segurado') + ' por esses avisos</p>' : '') +
       lin.slice(0, ver).map(function (x) { return x[1]; }).join('') +
       (lin.length > MAX ? '<button class="mais" data-act="impAvTodos">' + (s.avTodos ? 'Mostrar menos' : 'Ver todos os avisos (+' + (lin.length - MAX) + ')') + '</button>' : '') + '</div>';
   }
   /** Produtos dos pedidos para imprimir (para bloquear pela lista): mais pedidos primeiro; os já bloqueados ficam de fora. */
+  function foraLocal(k, v, nome) {
+    if (!v) return; var l = listaLocal(k); if (l.indexOf(String(v)) < 0) l.push(String(v)); guardaLocal(k);
+    var s = st('imp'); Object.keys(s.marc).forEach(function (n) { var o = pedImp(n); if (o && foraImp(o)) delete s.marc[n]; });
+    F.toast(nome + ' fora da impressão'); redesenhar();
+  }
+  function clisImprimir() {
+    var m = {}, fora = listaLocal('semcli');
+    lista(st('imp').d && st('imp').d.orders).forEach(function (o) { if ((o.st === 'imprimir' || o.st === 'travado') && fora.indexOf(String(o.cod)) < 0) { var x = m[o.cod] = m[o.cod] || { c: o.cli, n: 0 }; x.n++; } });
+    return Object.keys(m).sort(function (a, b) { return String(m[a].c).localeCompare(String(m[b].c), 'pt-BR'); }).map(function (c) { return [c, c + ' / ' + m[c].c + ' (' + m[c].n + ' ped.)']; });
+  }
+  function pedsImprimir() {
+    var fora = listaLocal('semped');
+    return lista(st('imp').d && st('imp').d.orders).filter(function (o) { return (o.st === 'imprimir' || o.st === 'travado') && fora.indexOf(o.n) < 0; })
+      .map(function (o) { return [o.n, '#' + o.n + ' · ' + o.cod + ' / ' + (o.cli || '')]; });
+  }
   function prodsImprimir() {
     var s = st('imp'), m = {}, bl = {}; lista(s.d && s.d.blocks).forEach(function (b) { bl[b.code] = 1; });
     lista(s.d && s.d.orders).forEach(function (o) { if (o.st !== 'imprimir' && o.st !== 'travado') return; lista(o.it).forEach(function (i) { if (bl[i[0]]) return; var x = m[i[0]] = m[i[0]] || { d: i[1], n: 0 }; x.n++; }); });
@@ -1090,7 +1118,9 @@ var LG = (function () {
     h += '<div class="card" style="padding:12px 14px"><div style="display:flex;gap:8px"><input class="inp" id="impNums" placeholder="Nº dos pedidos · ex.: 123040 123041" value="' + F.esc(s.nums || '') + '" style="flex:1"><button class="btn ro mini" data-act="impSelNums">Selecionar</button></div>' +
       '<label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-size:13px;color:var(--tx2);cursor:pointer"><input type="checkbox" id="impJuntar"' + (s.juntar ? ' checked' : '') + ' style="width:18px;height:18px;margin:0">Juntar os outros pedidos em aberto do mesmo cliente</label>' +
       '<div style="display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap"><span class="cs" style="margin:0">Não imprimir rede:</span>' + sel('impSemRede', uniq('rede').filter(function (r) { return semRedes().indexOf(r) < 0; }), '', semRedes().length ? 'Adicionar outra rede' : 'Escolha a rede', ' style="flex:1;min-width:160px"') + '</div>' +
-      '<div style="display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap"><span class="cs" style="margin:0">Bloquear produto:</span>' + sel('impBloqProd', prodsImprimir(), '', 'Escolha o produto', ' style="flex:1;min-width:160px"') + '</div></div>';
+      '<div style="display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap"><span class="cs" style="margin:0">Bloquear produto:</span>' + sel('impBloqProd', prodsImprimir(), '', 'Escolha o produto', ' style="flex:1;min-width:160px"') + '</div>' +
+      '<div style="display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap"><span class="cs" style="margin:0">Não imprimir cliente:</span>' + sel('impSemCli', clisImprimir(), '', 'Escolha o cliente', ' style="flex:1;min-width:160px"') + '</div>' +
+      '<div style="display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap"><span class="cs" style="margin:0">Não imprimir pedido:</span>' + sel('impSemPed', pedsImprimir(), '', 'Escolha o pedido', ' style="flex:1;min-width:160px"') + '</div></div>';
     if (s.et === 'imprimir') h += avisoImp(s);
     if (s.soBloq) h += '<div class="aviso" style="margin-bottom:10px">' + F.ic('alerta') + '<span style="flex:1">Só os pedidos parados por <b>' + F.esc(s.soBloq) + '</b></span><button class="btn cl mini" data-act="impSoBloqX">Mostrar todos</button></div>';
     h += passosHtml(s, cont);
@@ -1111,7 +1141,7 @@ var LG = (function () {
       '<button class="lnk" data-act="impTodos">Selecionar todos da lista</button></div>';
     h += ord.slice(0, nv).map(function (k) {
       var ps = cl[k], o0 = ps[0], v = ps.reduce(function (x, o) { return x + o.v; }, 0), ni = ps.reduce(function (x, o) { return x + o.nit; }, 0), todos = ps.every(function (o) { return s.marc[o.n]; });
-      return '<div class="card fixo" style="padding:12px 14px"><div class="lin" style="padding-top:0"><input type="checkbox" class="ckRem" data-act="impMarcaCli" data-v="' + F.esc(k) + '"' + (todos ? ' checked' : '') + '><div class="c"><b>' + F.esc(o0.cli || '—') + '</b><span>Cód. ' + F.esc(o0.cod) + ' · ' + F.esc(o0.cid || '') + (o0.uf ? ' - ' + F.esc(o0.uf) : '') + (o0.rede ? ' · ' + F.esc(o0.rede) : '') + '</span></div>' +
+      return '<div class="card fixo" style="padding:12px 14px"><div class="lin" style="padding-top:0"><input type="checkbox" class="ckRem" data-act="impMarcaCli" data-v="' + F.esc(k) + '"' + (todos ? ' checked' : '') + '><div class="c"><b>' + F.esc(o0.cod) + ' / ' + F.esc(o0.cli || '—') + '</b><span>' + F.esc(o0.cid || '') + (o0.uf ? ' - ' + F.esc(o0.uf) : '') + (o0.rede ? ' · ' + F.esc(o0.rede) : '') + '</span></div>' +
         '<div class="v">' + brl(v) + '<small>' + ps.length + ' ped. · ' + ni + ' itens</small></div></div>' + ps.map(impPedido).join('') + '</div>';
     }).join('') + (ord.length > nv ? '<button class="mais" data-act="impMais">Ver mais (' + (ord.length - nv) + ' clientes)</button>' : '') + (!it.length ? '<div class="vazio">Nenhum pedido nessa etapa' + (s.busca || ativo ? ' com esses filtros' : '') + '.</div>' : '');
     if (nMarc) h += '<div style="height:76px"></div><div class="barraLote"><span><b>' + nMarc + '</b> selecionado' + (nMarc > 1 ? 's' : '') + '</span><div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">' +
@@ -1121,7 +1151,7 @@ var LG = (function () {
   function impPedido(o) {
     var s = st('imp'), ab = s.ab && s.ab[o.n], dd = diasDe(o), e = ETAPAS[o.st] || [o.st, ''], g = grupoDe(o.n);
     var h = '<div class="lin"><input type="checkbox" class="ckRem" data-act="impMarca" data-v="' + F.esc(o.n) + '"' + (s.marc[o.n] ? ' checked' : '') + '><div class="c" data-act="impAbre" data-v="' + F.esc(o.n) + '" style="cursor:pointer"><b>#' + F.esc(o.n) + '</b><span>' + F.dataBR(o.dt) + (o.h ? ' ' + F.esc(o.h) : '') + ' · ' + o.nit + ' itens · ' + F.esc(o.vend || '') + '</span>' +
-      (linhaSep(o) ? '' : '<span class="bdg ' + e[1] + '">' + e[0] + '</span>') + '<span class="bdg">' + F.esc(o.tp || '') + '</span><span class="bdg">' + F.esc(o.emp || '') + '</span>' + (o.troca ? '<span class="bdg la">troca</span>' : '') + (o.bloq.length ? '<span class="bdg ro">⛔ parado por ' + o.bloq.map(function (c) { var b = lista(st('imp').d.blocks).filter(function (x) { return x.code === c; })[0]; return F.esc(c) + (b && b.description ? ' ' + F.esc(String(b.description).slice(0, 28)) : ''); }).join(', ') + '</span>' : '') + (foraImp(o) && (o.st === 'imprimir' || o.st === 'travado') ? '<span class="bdg ro">rede fora da impressão</span>' : '') +
+      (linhaSep(o) ? '' : '<span class="bdg ' + e[1] + '">' + e[0] + '</span>') + '<span class="bdg">' + F.esc(o.tp || '') + '</span><span class="bdg">' + F.esc(o.emp || '') + '</span>' + (o.troca ? '<span class="bdg la">troca</span>' : '') + (o.bloq.length ? '<span class="bdg ro">⛔ parado por ' + o.bloq.map(function (c) { var b = lista(st('imp').d.blocks).filter(function (x) { return x.code === c; })[0]; return F.esc(c) + (b && b.description ? ' ' + F.esc(String(b.description).slice(0, 28)) : ''); }).join(', ') + '</span>' : '') + (foraImp(o) && (o.st === 'imprimir' || o.st === 'travado') ? '<span class="bdg ro">' + motivoFora(o) + '</span>' : '') +
       linhaSep(o) + (o.so ? '<span class="bdg vi">sai sozinho</span>' : '') + (g ? '<span class="bdg az">agrupado (' + g.length + ')</span>' : '') + (o.st === 'imprimir' && dd >= 7 ? '<span class="bdg ro">' + dd + ' dias</span>' : '') + '</div><div class="v" data-act="impAbre" data-v="' + F.esc(o.n) + '" style="cursor:pointer">' + brl(o.v) + '<small>' + F.esc(o.conf || '') + '</small></div></div>';
     if (ab) {
       var linhaIt = function (i, troca) {
@@ -1161,7 +1191,7 @@ var LG = (function () {
   function impSelecionarNums() {
     var s = st('imp'), d = s.d; if (!d) return;
     var pedidos = (X.val('impNums') || '').split(/[^0-9]+/).filter(Boolean); s.nums = X.val('impNums');
-    var achou = pedidos.map(pedImp).filter(Boolean), extra = [];
+    var achou = pedidos.map(pedImp).filter(Boolean), fora = achou.filter(foraImp), extra = []; achou = achou.filter(function (o) { return !foraImp(o); }); if (fora.length) F.toast(fora.length + ' pedido(s) fora da impressão ficaram de fora');
     if (s.juntar) achou.forEach(function (o) { d.orders.forEach(function (x) { if (x.cod === o.cod && (x.st === 'imprimir') && !x.so && !o.so && !foraImp(x) && !x.bloq.length) extra.push(x); }); });
     achou.concat(extra).forEach(function (o) { s.marc[o.n] = 1; });
     F.toast(achou.length + ' pedido(s) encontrado(s)' + (pedidos.length > achou.length ? ' · ' + (pedidos.length - achou.length) + ' indisponível(is)' : '') + (extra.length ? ' · +' + extra.length + ' do mesmo cliente' : ''));
@@ -1302,7 +1332,7 @@ var LG = (function () {
       });
     };
     preparar().then(function (r) {
-      var grupos = lista(r && r.groups).filter(function (g) { return g && g.length; });
+      var grupos = lista(r && r.groups).map(function (g) { return lista(g).filter(function (t) { var o = pedImp(t.number); return !(o && foraImp(o) && nums.indexOf(String(t.number)) < 0); }); }).filter(function (g) { return g && g.length; });
       if (!grupos.length) { var e0 = document.getElementById('fEstado'); if (e0) e0.textContent = ''; F.toast('Nenhum pedido disponível para imprimir'); return; }
       oficiais = grupos; if (querConfirmar) confirmar();
       if (!locais) { ligar(abrirFolhas(grupos, quando)); if (modo === 'imprimir') { setTimeout(function () { imprimirJa('Separacao_' + nums[0]); depoisDeImprimir(); }, 60); } return; }
@@ -1438,6 +1468,7 @@ var LG = (function () {
     impRedes: function () { st('imp').redesTodas = true; redesenhar(); },
     impRedeIr: function (v) { var s = st('imp'); s.sub = 'lista'; s.et = 'imprimir'; s.f = { rede: v }; s.n = 25; redesenhar(); window.scrollTo(0, 0); },
     impAbre: function (v) { var s = st('imp'); s.ab = s.ab || {}; s.ab[v] = !s.ab[v]; redesenhar(); },
+    impLocalVolta: function (v) { var p = v.split('|'), s = st('imp'); s[p[0]] = listaLocal(p[0]).filter(function (x) { return x !== p[1]; }); guardaLocal(p[0]); F.toast((p[0] === 'semcli' ? 'Cliente ' : 'Pedido #') + p[1] + ' voltou para a impressão'); redesenhar(); },
     impRedeVolta: function (v) { var s = st('imp'); s.semRedes = semRedes().filter(function (r) { return r !== v; }); guardaSemRedes(); F.toast('Rede ' + v + ' voltou para a impressão'); redesenhar(); },
     impVerBloq: function (v) { var s = st('imp'); s.sub = 'lista'; s.et = 'imprimir'; s.busca = ''; s.soBloq = v; s.n = 25; redesenhar(); window.scrollTo(0, 0); },
     impMarca: function (v, t) { var s = st('imp'); if (t.checked) s.marc[v] = 1; else delete s.marc[v]; redesenhar(); },
@@ -1546,6 +1577,8 @@ var LG = (function () {
         return X.enviar('POST', '/logistics/printing/blocks', { code: v, description: desc, reason: m }).then(function () { if (d) { d.blocks = lista(d.blocks).concat([{ code: v, description: desc, reason: m }]); ps.forEach(function (o) { if (o.bloq.indexOf(v) < 0) o.bloq.push(v); if (o.st === 'imprimir') o.st = 'travado'; }); impGuardar(d); } impDepois('Produto ' + v + ' bloqueado'); });
       });
     },
+    impSemCli: function (v) { foraLocal('semcli', v, 'Cliente ' + v); },
+    impSemPed: function (v) { foraLocal('semped', v, 'Pedido #' + v); },
     impSemRede: function (v) { if (!v) return; var r = semRedes(); if (r.indexOf(v) < 0) r.push(v); guardaSemRedes(); Object.keys(st('imp').marc).forEach(function (n) { var o = pedImp(n); if (o && foraImp(o)) delete st('imp').marc[n]; }); F.toast('Rede ' + v + ' fora da impressão'); redesenhar(); },
     impJuntar: function () { var c = document.getElementById('impJuntar'); st('imp').juntar = !!(c && c.checked); }
   };
