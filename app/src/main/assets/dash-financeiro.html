@@ -52,7 +52,7 @@
 <script src="imagem.js"></script>
 <script>
 var versao = null, X = Dash, emp = X.lembrar('fin_emp') || '', pers = (function () { try { return JSON.parse(X.lembrar('fin_pers') || 'null'); } catch (e) { return null; } })() || null, aba = X.lembrar('fin_aba') || 'resumo', per = X.lembrar('fin_per') || 'mes', S = { resumo: null, rec: null, pag: null }, carregando = {};
-var ABAS = [['resumo', 'Resumo'], ['rec', 'A receber'], ['pag', 'A pagar']];
+var ABAS = [['resumo', 'Resumo'], ['rec', 'A receber'], ['pag', 'A pagar'], ['receb', 'Recebimentos'], ['pagto', 'Pagamentos']];
 var PERS = [['hoje', 'Hoje'], ['ontem', 'Ontem'], ['semana', 'Semana atual'], ['ult7', 'Últimos 7 dias'], ['mes', 'Mês atual'], ['ult30', 'Últimos 30 dias'], ['mesant', 'Mês passado'], ['proxsem', 'Próxima semana'], ['prox7', 'Próximos 7 dias'], ['proxmes', 'Próximo mês'], ['pers', 'Personalizado']];
 var EMPRESAS = ['1', '2', '4', '5', '6', '7', '8', '9', '10'];
 /** Período escolhido → [de, até] (datas ISO). */
@@ -129,6 +129,7 @@ function buscarDados(alvo, k, ver) {
       return Promise.all(extras).then(function () { return r; });
     });
   }
+  else if (alvo === 'receb' || alvo === 'pagto') pr = pagos(alvo === 'receb' ? 'receipts-position' : 'payments-position', p, function (parcial) { if (chave(alvo) === k) { S[alvo] = { k: k, l: parcial }; if (aba === alvo) X.manter(desenhar); } }).then(function (l) { return { k: k, v: v, l: l }; });
   else pr = titulos(alvo === 'rec' ? 'accounts-receivable' : 'accounts-payable', p, function (parcial) { if (chave(alvo) === k) { S[alvo] = { k: k, l: parcial }; if (aba === alvo) X.manter(desenhar); } }).then(function (l) { return { k: k, v: v, l: l }; });
   return pr.then(function (r) { if (chave(alvo) === k) S[alvo] = r; X.cache('fin|' + k, r); document.getElementById('aviso').innerHTML = ''; });
 }
@@ -142,6 +143,43 @@ function titulos(rota, p, parcial) {
     });
   }
   return pag(1).then(function () { return montarTit(todos, tot); });
+}
+/** Recebimentos / Pagamentos (novo no site): títulos com valor pago informado, pela data de pagamento do período. */
+function pagos(rota, p, parcial) {
+  var todos = [], tot = 0;
+  function pag(i) {
+    return X.get('/finance/' + rota + X.q({ payment_date_from: p[0], payment_date_to: p[1], company: emp, page: i, page_size: 200 })).then(function (j) {
+      tot = n(j.total); (j.records || []).forEach(function (r) { todos.push(r); });
+      if (todos.length < tot && i < 10) { if (parcial) parcial(montarPag(todos, tot)); return pag(i + 1); }
+    });
+  }
+  return pag(1).then(function () { return montarPag(todos, tot); });
+}
+function montarPag(todos, tot) {
+  return { tot: tot, pagos: true, itens: todos.map(function (r) {
+    var m = r.monetary_values || {}, d = r.original_dates || {}, c = r.original_codes || {};
+    return { doc: c.nro_documento || r.nrolancto, nome: c.cliente_nome || (c.cod_fornecedor ? 'Fornecedor ' + c.cod_fornecedor : '—'), cod: c.cod_cliente || c.cod_fornecedor || '', fone: c.cliente_fone1 || c.cliente_celular || '',
+      emp: c.cod_empresa || '', venc: String(d.data_vencimento || '').slice(0, 10), pg: String(d.data_pagamento || '').slice(0, 10), v: n(m.valor_pago), vt: n(m.valor != null ? m.valor : m.valor_original),
+      juros: n(m.valor_juros) + n(m.valor_multa), desc: n(m.valor_desconto), sit: (r.original_situations || {}).situacao || '' };
+  }) };
+}
+function listaPagos(l, rec) {
+  if (!l.itens.length) return '<div class="vazio">Nenhum ' + (rec ? 'recebimento' : 'pagamento') + ' nesse período.</div>';
+  var tot = l.itens.reduce(function (a, x) { return a + x.v; }, 0), juros = l.itens.reduce(function (a, x) { return a + x.juros; }, 0), desc = l.itens.reduce(function (a, x) { return a + x.desc; }, 0);
+  var atras = l.itens.filter(function (x) { return x.pg && x.venc && x.pg > x.venc; }), ncli = Object.keys(l.itens.reduce(function (m, x) { m[x.cod] = 1; return m; }, {})).length, h = '';
+  h += X.k4([[rec ? 'Recebido' : 'Pago', X.k(tot), X.int(l.tot) + ' títulos · ' + ncli + (rec ? ' clientes' : ' fornecedores')], ['Pago com atraso', atras.length ? X.int(atras.length) : '—', atras.length ? X.k(atras.reduce(function (a, x) { return a + x.v; }, 0)) : 'nenhum', atras.length ? 'neg' : ''],
+    ['Juros e multa', juros ? X.k(juros) : '—', ''], ['Descontos', desc ? X.k(desc) : '—', '']]);
+  var dias = {}, ord = [];
+  l.itens.forEach(function (x) { var d = x.pg || x.venc; if (!dias[d]) { dias[d] = []; ord.push(d); } dias[d].push(x); });
+  ord.sort().reverse();
+  var corpo = ord.map(function (d) {
+    var it = dias[d].sort(function (a, b) { return b.v - a.v; }), sm = it.reduce(function (a, x) { return a + x.v; }, 0);
+    return '<div class="dia2"><span>' + (d === X.hoje() ? 'Hoje' : X.dm(d)) + ' · ' + it.length + ' títulos</span><span>' + X.k(sm) + '</span></div>' + it.slice(0, 15).map(function (x) {
+      return '<div class="tit"><div class="c"><b>' + F.esc(x.nome) + '</b><span>Doc ' + F.esc(x.doc) + (x.cod ? ' · cód. ' + F.esc(x.cod) : '') + ' · venceu ' + F.dataBR(x.venc) + (x.pg > x.venc ? ' <b style="color:var(--tx-laranja,#9a5a06)">· pago com atraso</b>' : '') + '</span></div><div class="v">' + F.brl(x.v) + '<small>empresa ' + F.esc(x.emp) + '</small></div></div>';
+    }).join('') + (it.length > 15 ? '<div class="cs" style="margin:6px 0 0">+ ' + (it.length - 15) + ' títulos nesse dia</div>' : '');
+  }).join('');
+  h += X.card(rec ? 'Recebimentos por data de pagamento' : 'Pagamentos por data de pagamento', (l.tot > l.itens.length ? 'Mostrando os ' + l.itens.length + ' primeiros de ' + X.int(l.tot) + ' · ' : '') + 'valor pago informado no título', corpo);
+  return h + '<div class="cs" style="margin:4px 2px 14px">Valores registrados nos títulos; não é confirmação de liquidação bancária.</div>';
 }
 function montarTit(todos, tot) {
     return { tot: tot, itens: todos.map(function (r) {
@@ -165,8 +203,8 @@ function desenhar() {
   h += '<div class="filt">' + (per === 'pers' ? '<label>De<input type="date" id="pDe" value="' + pp[0] + '"></label><label>Até<input type="date" id="pAte" value="' + pp[1] + '"></label>' : '') +
     '<label>Empresa<select id="fEmp">' + X.opcoes(EMPRESAS.map(function (e) { return [e, 'Empresa ' + e]; }), emp, 'Todas') + '</select></label></div>';
   var s = S[aba];
-  if (!s || s.k !== chave(aba)) h += X.carregando(aba === 'resumo' ? 'Carregando o caixa…' : 'Carregando os títulos…');
-  else h += aba === 'resumo' ? resumo(s.j, s.ant, s.proj) : lista(s.l, aba === 'rec');
+  if (!s || s.k !== chave(aba)) h += X.carregando(aba === 'resumo' ? 'Carregando o caixa…' : aba === 'receb' ? 'Carregando os recebimentos…' : aba === 'pagto' ? 'Carregando os pagamentos…' : 'Carregando os títulos…');
+  else h += aba === 'resumo' ? resumo(s.j, s.ant, s.proj) : (aba === 'receb' || aba === 'pagto') ? listaPagos(s.l, aba === 'receb') : lista(s.l, aba === 'rec');
   var c = document.getElementById('c'); c.innerHTML = h; X.ligarGraficos(c);
 }
 function resumo(j, ant, proj) {
@@ -188,6 +226,14 @@ function resumo(j, ant, proj) {
     [['Recebimentos', j.entries_forecast, j.entries_execution_percent, j.entries_missing, 'var(--verde)'], ['Pagamentos', j.exits_forecast, j.exits_execution_percent, j.exits_missing, 'var(--azul)']].map(function (x) {
       return '<div class="pvB"><p>' + x[0] + '</p><small>Previsão do período</small><b>' + F.brl(x[1]) + '</b><div class="barra"><i style="width:' + Math.min(100, n(x[2])) + '%;background:' + x[4] + '"></i></div>' +
         '<div class="pvL"><span>' + pct2(x[2]) + ' realizado</span><span>Diferença entre previsto e realizado: ' + F.brl(x[3]) + '</span></div></div>'; }).join('') + '</div></div>';
+  if (j.portfolio_open != null) {   // novo no site: posição da carteira (referência = fim do período)
+    var ag = j.portfolio_aging || [], fx = ['1 a 30 dias', '31 a 60 dias', '61 a 90 dias', '91 dias ou mais'];
+    h += '<div class="card pvr inteiro"><div class="cxT"><div><small>GRUPO FREEDOM / POSIÇÃO DOS TÍTULOS</small><h2>Carteira a receber</h2></div><span>Referência: ' + F.dataBR(j.date_to > X.hoje() ? X.hoje() : j.date_to) + '</span></div>' +
+      X.k4([['Em aberto', X.k(j.portfolio_open), ''], ['Vencido', X.k(j.portfolio_overdue), '', 'neg'], ['A vencer', X.k(j.portfolio_upcoming), ''], ['% de inadimplência estimada', pct2(j.portfolio_delinquency_percent), '', n(j.portfolio_delinquency_percent) > 30 ? 'neg' : '']]) +
+      '<p class="rotulo" style="margin:4px 0 8px">Atraso por faixa</p>' +
+      X.k4(fx.map(function (f, i) { return [f, ag[i] != null ? X.k(ag[i]) : '—', n(j.portfolio_overdue) && ag[i] != null ? Math.round(n(ag[i]) / n(j.portfolio_overdue) * 100) + '% do vencido' : '']; })) +
+      '<p class="cs" style="margin:6px 0 0">Estimativa sobre o snapshot ativo: saldo entre valor do título e valor pago, com vencimento informado.</p></div>';
+  }
   h += projecao(proj);
   var dias = (j.daily || []).filter(function (x) { return x.date <= X.hoje() || n(x.entries) || n(x.exits); });
   if (dias.length >= 2) {
@@ -260,12 +306,12 @@ function imagem() {
       linhas: pj.map(function (x) { var e = n(x.j.entries_forecast), sa = n(x.j.exits_forecast); return [X.dm(x.w[0]) + ' a ' + X.dm(x.w[1]), X.k(e), X.k(sa), (e - sa < 0 ? '−' : '') + X.k(Math.abs(e - sa))]; }) });
   } else {
     var l = s.l, tot = l.itens.reduce(function (a, x) { return a + x.v; }, 0);
-    bl.push({ tipo: 'card', blocos: [{ tipo: 'hero', rot: aba === 'rec' ? 'A receber no período' : 'A pagar no período', valor: tot, pill: X.int(l.tot) + ' títulos em aberto' }] });
+    bl.push({ tipo: 'card', blocos: [{ tipo: 'hero', rot: { rec: 'A receber no período', pag: 'A pagar no período', receb: 'Recebido no período', pagto: 'Pago no período' }[aba], valor: tot, pill: X.int(l.tot) + (l.pagos ? ' títulos pagos' : ' títulos em aberto') }] });
     bl.push({ tipo: 'tabela', titulo: 'Maiores títulos', cols: [['Vence', 'l', 0.14], [aba === 'rec' ? 'Cliente' : 'Fornecedor', 'l', 0.6], ['Valor', 'r', 0.26, 1]],
       linhas: l.itens.slice().sort(function (a, b) { return b.v - a.v; }).slice(0, 20).map(function (x) { return [X.dm(x.venc), x.nome, F.brl(x.v)]; }) });
   }
   bl.push({ tipo: 'nota', t: 'Dados em homologação no site.' });
-  F.gerarImagem({ titulo: aba === 'resumo' ? 'Financeiro' : aba === 'rec' ? 'Contas a receber' : 'Contas a pagar', sub: sub, arquivo: 'Financeiro_' + X.hoje().replace(/-/g, ''), blocos: bl });
+  F.gerarImagem({ titulo: aba === 'resumo' ? 'Financeiro' : aba === 'rec' ? 'Contas a receber' : aba === 'pag' ? 'Contas a pagar' : aba === 'receb' ? 'Recebimentos' : 'Pagamentos', sub: sub, arquivo: 'Financeiro_' + X.hoje().replace(/-/g, ''), blocos: bl });
 }
 
 // ---------- toques ----------

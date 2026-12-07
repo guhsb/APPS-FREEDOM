@@ -1165,7 +1165,7 @@ var LG = (function () {
         (o.it ? o.it.map(function (i) { return linhaIt(i); }).join('') : '<div class="row"><span>Itens não guardados para pedidos faturados.</span></div>') +
         (o.tr && o.tr.length ? '<div class="row"><b style="color:var(--tx-laranja)">Troca (separar também)</b></div>' + o.tr.map(function (i) { return linhaIt(i, true); }).join('') : '') + '</div>';
     }
-    return h;
+    return '<div class="pedBox' + (s.marc[o.n] ? ' on' : '') + (ab ? ' ab' : '') + '">' + h + '</div>';   // cada pedido no seu quadro
   }
   // ---- ações (gravam no site, como lá) ----
   function impDepois(msg) { if (msg) F.toast(msg); carregarImp(true); }

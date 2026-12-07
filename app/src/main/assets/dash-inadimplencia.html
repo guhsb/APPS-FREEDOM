@@ -38,10 +38,10 @@
 <script src="logo-dados.js"></script>
 <script src="imagem.js"></script>
 <script>
-var versao = null, X = Dash, f = { nome: '', min: X.lembrar('inad_min') || '', faixa: '' }, d = null, pags = 1, ab = {}, tits = {}, carregandoAgora = false, seq = 0;
+var versao = null, X = Dash, f = { nome: '', min: X.lembrar('inad_min') || '', faixa: '', emp: X.lembrar('inad_emp') || '', cod: '' }, d = null, pags = 1, ab = {}, tits = {}, carregandoAgora = false, seq = 0;
 var CORES = { '1-30': 'var(--azul)', '31-60': 'var(--violeta)', '61-90': 'var(--laranja)', '91+': 'var(--rosa)' };
 function n(v) { return F.n(v); }
-function url(pag) { return '/finance/delinquency' + X.q({ reference_date: X.hoje(), page: pag, page_size: 20, aging_bucket: f.faixa, customer_name: f.nome.trim(), minimum_balance: f.min }); }
+function url(pag) { return '/finance/delinquency' + X.q({ reference_date: X.hoje(), page: pag, page_size: 20, aging_bucket: f.faixa, customer_name: f.nome.trim(), customer_code: f.cod.trim(), company: f.emp, minimum_balance: f.min }); }
 /** Chave do que foi buscado, sem a data (a mesma carga do site vale até chegar outra). */
 function chave() { return url(1).replace(/reference_date=[^&]*&?/, ''); }
 function carregar(forcar) {
@@ -74,7 +74,7 @@ function abrirCli(k) {
 // ---------- evolução: o app guarda o saldo vencido de cada dia (sem filtro) ----------
 function historico() { try { return JSON.parse(localStorage.getItem('inad_hist') || '{}'); } catch (e) { return {}; } }
 function guardarDia(j) {
-  if (f.nome || f.min || f.faixa) return;   // só o total geral
+  if (f.nome || f.min || f.faixa || f.cod || f.emp) return;   // só o total geral
   var h = historico(), dia = String(j.reference_date || X.hoje()).slice(0, 10), fx = {};
   (j.buckets || []).forEach(function (b) { fx[b.key] = n(b.balance); });
   h[dia] = { s: n(j.overdue_balance), c: n(j.customer_count), t: n(j.title_count), fx: fx };
@@ -98,7 +98,7 @@ function evolucao() {
 function quando() { return new Date().toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }); }
 function imagem() {
   if (!d) { F.toast('Espere os números carregarem'); return; }
-  var j = d.j, bl = [], filtro = [f.nome && 'cliente "' + f.nome + '"', f.min && 'saldo acima de ' + X.k(f.min), f.faixa && 'atraso ' + f.faixa + ' dias'].filter(Boolean).join(' · ');
+  var j = d.j, bl = [], filtro = [f.emp && 'empresa ' + f.emp, f.cod && 'cód. ' + f.cod, f.nome && 'cliente "' + f.nome + '"', f.min && 'saldo acima de ' + X.k(f.min), f.faixa && 'atraso ' + f.faixa + ' dias'].filter(Boolean).join(' · ');
   bl.push({ tipo: 'card', blocos: [{ tipo: 'hero', rot: 'Saldo vencido', valor: n(j.overdue_balance), pill: X.int(j.customer_count) + ' clientes', sub: X.int(j.title_count) + ' títulos vencidos' }] });
   bl.push({ tipo: 'tiles', cols: 2, itens: (j.buckets || []).map(function (b) { return { r: b.label + ' · ' + Math.round(n(b.share_percent)) + '%', v: X.k(b.balance), c: b.key === '91+' ? 'rosa' : '' }; }) });
   bl.push({ tipo: 'tabela', titulo: 'Maiores saldos vencidos', cols: [['Cliente', 'l', 0.52], ['Atraso', 'r', 0.2], ['Saldo', 'r', 0.28, 1]],
@@ -109,7 +109,8 @@ function imagem() {
 function corAtraso(dd) { return dd > 90 ? 'rosa' : dd > 60 ? 'laranja' : dd > 30 ? 'violeta' : 'azul'; }
 
 function desenhar() {
-  var h = '<div class="fx"><input id="fNome" placeholder="Buscar cliente" value="' + F.esc(f.nome) + '"><select id="fMin">' +
+  var h = '<div class="fx"><input id="fNome" placeholder="Nome do cliente" value="' + F.esc(f.nome) + '"><input id="fCod" inputmode="numeric" placeholder="Código do cliente" value="' + F.esc(f.cod) + '" style="max-width:170px"></div>' +
+    '<div class="fx"><select id="fEmp">' + X.opcoes(['1', '2', '4', '5', '6', '7', '8', '9', '10'].map(function (e) { return [e, 'Empresa ' + e]; }), f.emp, 'Todas as empresas') + '</select><select id="fMin">' +
     X.opcoes([['', 'Qualquer saldo'], ['1000', 'Acima de R$ 1 mil'], ['10000', 'Acima de R$ 10 mil'], ['50000', 'Acima de R$ 50 mil']], f.min) + '</select></div>';
   if (f.faixa) h += '<div class="fxs"><b data-faixa="">Atraso ' + F.esc(f.faixa === '91+' ? '91 dias ou mais' : f.faixa + ' dias') + ' ×</b></div>';
   if (!d) { document.getElementById('sub').textContent = 'Calculando…'; document.getElementById('c').innerHTML = h + X.carregando('Calculando o saldo vencido…'); return; }
@@ -121,7 +122,7 @@ function desenhar() {
   var velho = b.filter(function (x) { return x.key === '91+'; })[0];
   if (velho && n(velho.share_percent) >= 50) h += '<div class="chips"><span class="chip la">' + Math.round(n(velho.share_percent)) + '% está vencido há mais de 90 dias</span></div>';
   h += '</div>';
-  if (!f.nome && !f.min && !f.faixa) h += evolucao();
+  if (!f.nome && !f.min && !f.faixa && !f.cod && !f.emp) h += evolucao();
   h += X.card('Por faixa de atraso', 'Toque numa faixa para ver só esses clientes', b.map(function (x) {
     var c = CORES[x.key] || 'var(--azul)';
     return '<div class="fai' + (f.faixa === x.key ? ' on' : '') + '" data-faixa="' + F.esc(x.key) + '"><span class="q" style="background:' + c + '"></span><div class="c"><b>' + F.esc(x.label) + '</b><span>' + X.int(x.title_count) + ' títulos · ' + X.int(x.customer_count) + ' clientes</span>' +
@@ -147,8 +148,8 @@ document.addEventListener('click', function (ev) {
   var k = t.getAttribute('data-faixa'); f.faixa = f.faixa === k ? '' : k; ab = {}; carregar(true);
 });
 var buscar = X.espera(function () { ab = {}; carregar(true); }, 500);
-document.addEventListener('input', function (ev) { if (ev.target.id === 'fNome') { f.nome = ev.target.value; buscar(); } });
-document.addEventListener('change', function (ev) { if (ev.target.id === 'fMin') { f.min = ev.target.value; X.lembrar('inad_min', f.min); ab = {}; carregar(true); } });
+document.addEventListener('input', function (ev) { if (ev.target.id === 'fNome') { f.nome = ev.target.value; buscar(); } if (ev.target.id === 'fCod') { f.cod = ev.target.value.replace(/\D/g, ''); buscar(); } });
+document.addEventListener('change', function (ev) { if (ev.target.id === 'fEmp') { f.emp = ev.target.value; X.lembrar('inad_emp', f.emp); ab = {}; carregar(true); } if (ev.target.id === 'fMin') { f.min = ev.target.value; X.lembrar('inad_min', f.min); ab = {}; carregar(true); } });
 document.getElementById('btVoltar').innerHTML = F.ic('seta');
 document.getElementById('btAt').innerHTML = F.ic('atualizar');
 document.getElementById('btVoltar').onclick = function () { try { App.voltar(); } catch (e) { history.back(); } };
