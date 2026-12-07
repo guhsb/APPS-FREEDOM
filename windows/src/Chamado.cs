@@ -49,7 +49,7 @@ namespace Freedom
             E("PUT", @"^/logistics/pending/orders/[^/]+/control$"),
             E("POST", @"^/logistics/standby/selections$"), E("PUT", @"^/logistics/standby/selections/\d+$"), E("DELETE", @"^/logistics/standby/selections/\d+$"),
             E("POST", @"^/logistics/report/snapshots$"),
-            E("POST", @"^/logistics/printing/(prepare|groups|blocks|releases)$"), E("DELETE", @"^/logistics/printing/(blocks|groups|releases)/[^/]+$"),   // Logística › Impressão
+            E("POST", @"^/logistics/printing/(prepare|confirm|groups|blocks|releases)$"), E("DELETE", @"^/logistics/printing/(blocks|groups|releases)/[^/]+$"),   // Logística › Impressão
             E("POST", @"^/separation/workers/login$"), E("POST", @"^/separation/runs$"), E("POST", @"^/separation/runs/\d+/transition$"),   // Separação › Tela do separador
             E("POST", @"^/separation/runs/\d+/admin-close$"), E("POST", @"^/separation/suggestions/[^/]+/block$"), E("POST", @"^/separation/workers$"), E("DELETE", @"^/separation/workers/[^/]+$"),   // Separação › Painel de gestão
             E("PUT", @"^/separation/managers/\d+$"), E("DELETE", @"^/separation/managers/\d+$"),   // Admin › Separação: quem abre o painel de gestão

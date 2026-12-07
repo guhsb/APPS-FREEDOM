@@ -440,6 +440,7 @@ F.aoColarImagem = function (fn, todos) {
     // em cada par: o maior fica na esquerda; se for bem maior, fica do tamanho do outro com "Ver mais"
     pares.forEach(function (pr) {
       var a = pr[0], b = pr[1], ha = a.offsetHeight, hb = b.offsetHeight;
+      if (a.classList.contains('fixo') || b.classList.contains('fixo')) return;   // cartões que abrem (ex.: pedidos da Impressão): ficam no lugar, sem trocar de lado nem cortar
       a.classList.add('par'); b.classList.add('par');   // o menor estica até a altura do outro: sem vazio embaixo
       if (hb > ha) { g.insertBefore(b, a); var t = a; a = b; b = t; t = ha; ha = hb; hb = t; }
       var lim = Math.max(hb, 340);

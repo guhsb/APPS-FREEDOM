@@ -78,7 +78,7 @@ object Chamado {
         "PUT" to Regex("^/logistics/standby/selections/\\d+$"),
         "DELETE" to Regex("^/logistics/standby/selections/\\d+$"),
         "POST" to Regex("^/logistics/report/snapshots$"),
-        "POST" to Regex("^/logistics/printing/(prepare|groups|blocks|releases)$"),   // Logística › Impressão
+        "POST" to Regex("^/logistics/printing/(prepare|confirm|groups|blocks|releases)$"),   // Logística › Impressão
         "DELETE" to Regex("^/logistics/printing/(blocks|groups|releases)/[^/]+$"),
         "POST" to Regex("^/separation/workers/login$"),   // Separação › Tela do separador
         "POST" to Regex("^/separation/runs$"),
