@@ -128,7 +128,14 @@ function cardParados(runs) {
     return '<div class="lin"><div class="c"><b>' + F.esc(x[0]) + (ii.prod[x[0]] ? ' · ' + F.esc(ii.prod[x[0]]) : '') + '</b><span>' + X.int(x[1].p) + ' pedido' + (x[1].p > 1 ? 's' : '') + ' parado' + (x[1].p > 1 ? 's' : '') + (ii.tem ? ' · ' + X.k(x[1].v) : '') + '</span></div><button class="btn ro mini" data-travar="' + F.esc(x[0]) + '">Travar item</button></div>';
   }).join('') + (pl.length > 8 ? '<button class="mais" id="prTodos">' + (S.prTodos ? 'Mostrar menos' : 'Ver todos (' + pl.length + ')') + '</button>' : '') + (outros.length ? '<p class="cs" style="margin:8px 0 0">+ ' + outros.length + ' parada' + (outros.length > 1 ? 's' : '') + ' por outro motivo (veja na lista abaixo)</p>' : ''));
   // lista dos parados, do mais antigo
-  h += X.card('Quais pedidos estão parados', 'Do mais antigo · toque para ver o histórico e finalizar', par.map(function (r) {
+  // busca por número do pedido, cliente (nome ou código), separador ou produto
+  var bq = X._sa((S.buscaPar || '').trim()), parF = !bq ? par : par.filter(function (r) {
+    var ns = lista(r.order_numbers).map(String), clis = ns.map(function (nn) { var o = ii.ped[nn] || pedSep(nn) || {}; return [o.cli, o.cod, o.customer, o.customer_code].join(' '); });
+    return X._sa([ns.join(' '), r.customer, r.customer_code, clis.join(' '), r.worker_name, codsParada(r).join(' ')].join(' ')).indexOf(bq) >= 0;
+  });
+  h += X.card('Quais pedidos estão parados', (bq ? parF.length + ' de ' + par.length + ' · ' : '') + 'Do mais antigo · toque para ver o histórico e finalizar',
+    '<div class="fx" style="margin-bottom:8px"><input id="buscaPar" style="flex:1;min-width:0" placeholder="Buscar pedido, cliente ou código" autocomplete="off" value="' + F.esc(S.buscaPar || '') + '"></div>' +
+    (bq && !parF.length ? '<div style="padding:10px 2px;color:var(--tx3);font-size:13px">Nenhum pedido parado com essa busca.</div>' : '') + parF.map(function (r) {
     var cs = codsParada(r), tx = textoParada(r), v = valor(r);
     return '<div class="run"><div class="t" data-run="' + F.esc(r.id) + '"><div class="c"><b>' + lista(r.order_numbers).map(function (x) { return '#' + F.esc(x); }).join(', ') + ' · ' + F.esc(r.customer || (ii.ped[String(lista(r.order_numbers)[0])] || {}).cli || '') + '</b>' +
       '<span>' + F.esc(r.worker_name || '—') + ' · parado há ' + desdeTxt(quando(r)) + '</span>' +
@@ -578,7 +585,7 @@ document.addEventListener('click', function (ev) {
 document.addEventListener('input', function (ev) {
   if (ev.target.id === 'wCod' || ev.target.id === 'sCod' || ev.target.id === 'sPed') { var lim = ev.target.id === 'sPed' ? ev.target.value.replace(/[^0-9 ,]/g, '') : ev.target.value.replace(/\D/g, ''); if (lim !== ev.target.value) ev.target.value = lim; }
   if (ev.target.id === 'wNome') S.wNome = ev.target.value; if (ev.target.id === 'wCod') S.wCod = ev.target.value;
-  if (ev.target.id === 'sBusca') { S.busca = ev.target.value; X.manter(desenhar); } if (ev.target.id && ev.target.id.indexOf('obs_') === 0) S.obs[ev.target.id.slice(4)] = ev.target.value; });
+  if (ev.target.id === 'sBusca') { S.busca = ev.target.value; X.manter(desenhar); } if (ev.target.id === 'buscaPar') { S.buscaPar = ev.target.value; X.manter(desenhar); } if (ev.target.id && ev.target.id.indexOf('obs_') === 0) S.obs[ev.target.id.slice(4)] = ev.target.value; });
 function depois(msg) { if (msg) F.toast(msg); carregar(true); }
 document.addEventListener('click', function (ev) {
   var t = ev.target.closest ? ev.target.closest('[data-fechar],[data-travar],[data-tirarw],#wAdd,[data-m]') : null; if (!t || t.disabled) return;
