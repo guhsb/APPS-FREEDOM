@@ -331,5 +331,34 @@ var Dash = (function () {
     }
     if (document.readyState !== 'loading') setTimeout(ligar, 0); else document.addEventListener('DOMContentLoaded', ligar);
   })();
+  // Campos de data: ao digitar o ano, o navegador avisa a cada número (0002, 0020, 0202, 2026)
+  // e a tela recarregava no meio. Segura o aviso até terminar de digitar (ou sair do campo);
+  // escolher no calendário continua valendo na hora.
+  (function () {
+    function ehData(el) { return el && el.tagName === 'INPUT' && el.type === 'date'; }
+    function valido(v) { var y = +String(v).slice(0, 4); return !v || (/^\d{4}-\d{2}-\d{2}$/.test(v) && y >= 2000 && y <= 2100); }
+    function soltar(el) {
+      clearTimeout(el._dtT); el._dtT = 0;
+      if (el._dtV === el.value || !valido(el.value)) return;
+      el._dtV = el.value; el._dtOk = 1;
+      try { el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); } finally { el._dtOk = 0; }
+    }
+    function segurar(ev) {
+      var el = ev.target; if (!ehData(el) || el._dtOk) return;
+      if (el._dtV === undefined) el._dtV = el.defaultValue;
+      var digitando = el._dtTec && Date.now() - el._dtTec < 1500;
+      ev.stopImmediatePropagation();
+      clearTimeout(el._dtT);
+      if (!digitando) { if (ev.type === 'change') soltar(el); return; }   // calendário: vale na hora
+      var ano = +String(el.value).slice(0, 4), antes = el._dtAno; el._dtAno = ano;
+      if (ano >= 2000 && antes != null && antes < 2000) { el._dtT = setTimeout(function () { soltar(el); }, 0); return; }   // acabou de completar o ano: vale na hora
+      el._dtT = setTimeout(function () { soltar(el); }, 700);
+    }
+    window.addEventListener('keydown', function (ev) { if (ehData(ev.target)) ev.target._dtTec = Date.now(); }, true);
+    window.addEventListener('focusin', function (ev) { if (ehData(ev.target)) ev.target._dtAno = null; }, true);
+    window.addEventListener('input', segurar, true);
+    window.addEventListener('change', segurar, true);
+    window.addEventListener('focusout', function (ev) { var el = ev.target; if (ehData(el)) { el._dtTec = 0; setTimeout(function () { if (el.isConnected) soltar(el); }, 0); } }, true);
+  })();
   return X;
 })();
