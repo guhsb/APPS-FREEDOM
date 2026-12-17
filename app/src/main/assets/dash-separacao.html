@@ -259,7 +259,7 @@ function telaSeparador() {
     return h + '<div class="card" style="text-align:center;padding:22px 16px"><p class="ct" style="font-size:18px">Digite seu código de separador</p><p class="cs">Ou passe o crachá no leitor.</p>' +
       '<div style="display:flex;gap:8px;max-width:360px;margin:12px auto 0;flex-wrap:wrap"><input id="sCod" inputmode="numeric" pattern="[0-9]*" type="tel" autocomplete="off" value="' + F.esc(SEPR.cod) + '" style="flex:1 1 160px;min-width:0;font-size:20px;text-align:center;border:1px solid var(--ln2);border-radius:12px;padding:10px;background:var(--sf);color:var(--tx)"><button class="btn ro" style="flex:1 0 auto" id="sEntrar"' + (SEPR.oc ? ' disabled' : '') + '>' + (SEPR.oc ? 'Entrando…' : 'Entrar') + '</button></div></div>';
   }
-  h += '<div class="card" style="display:flex;align-items:center;gap:10px;padding:12px 14px"><div style="flex:1"><b>' + F.esc(SEPR.w.name || SEPR.w.display_name || 'Separador') + '</b><div class="cs" style="margin:0">Código ' + F.esc(SEPR.cod) + '</div></div><button class="lnk" id="sSair">Trocar separador</button></div>';
+  h += '<div class="card" style="padding:12px 14px"><div style="display:flex;align-items:center;gap:10px"><div style="flex:1"><b>' + F.esc(SEPR.w.name || SEPR.w.display_name || 'Separador') + '</b><div class="cs" style="margin:0">Código ' + F.esc(SEPR.cod) + '</div></div><button class="lnk" id="sSair">Trocar separador</button></div>' + meuDiaHtml() + '</div>';
   var r = SEPR.run;
   if (!r) {
     if (SEPR.aviso) h += '<p class="cs" style="margin:0 2px 10px;color:var(--tx-laranja,#9a5a06)">' + F.esc(SEPR.aviso) + '</p>';
@@ -305,9 +305,94 @@ function telaSeparador() {
 
   return h;
 }
+// ---- "Meu desempenho": igual ao Painel de gestão, só com o separador que entrou (Hoje / 7 dias / 30 dias) ----
+var MEU = { cod: '', em: 0, runs: null, c: false }, MPER = X.lembrar('sep_mper') || 'hoje';
+function mPeriodo() {
+  var h = X.hoje(), d = X.de(h), dia = 864e5;
+  if (MPER === 'hoje') return [h, h];
+  if (MPER === '30') return [X.iso(new Date(d.getTime() - 29 * dia)), h];
+  return [X.iso(new Date(d.getTime() - 6 * dia)), h];
+}
+function carregarMeuDia(forcar) {
+  if (!SEPR.w || MEU.c) return; var cod = SEPR.cod;
+  if (!forcar && MEU.cod === cod && Date.now() - MEU.em < 5 * 60000) return;
+  if (MEU.cod !== cod) MEU = { cod: cod, em: 0, runs: null, c: false };
+  MEU.c = true; MEU.em = Date.now();
+  var h = X.hoje(), de = X.iso(new Date(X.de(h).getTime() - 29 * 864e5));   // busca 30 dias de uma vez: os botões só filtram
+  X.get('/separation/runs' + X.q({ all: 'true', de: de, ate: h })).then(function (j) {
+    if (MEU.cod === cod) MEU.runs = lista(j && j.runs).filter(function (r) { return ehMeu(r); });
+  }).catch(function () { }).then(function () { MEU.c = false; if (SEPR.cod === cod) { X.manter(desenhar); qtdFalta(); } });
+}
+// Produtos de cada separação: vêm do site (item_count, como no painel); se não vier, soma a folha dos pedidos
+// (prepare), guardada no aparelho para não buscar de novo.
+var QTD_K = 'sep_qtd_ped', _qtdC = false;
+function qtdPed() { try { return JSON.parse(localStorage.getItem(QTD_K) || '{}') || {}; } catch (e) { return {}; } }
+/** Dia (AAAA-MM-DD) no horário de Brasília. */
+function diaSP(t) { try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(t)); } catch (e) { return String(t).slice(0, 10); } }
+/** Separações dele que foram para conferência no período escolhido. */
+function meusFeitos() {
+  var p = mPeriodo();
+  return lista(MEU.runs).filter(function (r) {
+    var st = statusReal(r), t = r.ended_at || r.started_at; if (!st || !t || ['separando', 'parado', 'cancelado'].indexOf(st) >= 0) return false;
+    var d = diaSP(t); return d >= p[0] && d <= p[1];
+  });
+}
+function prodRun(r, q) {
+  var i = n(r.item_count || r.items_count || r.units); if (i) return { u: i, ok: true };
+  var u = 0, ok = true; lista(r.order_numbers).forEach(function (x) { var y = q[String(x)]; if (y) u += n(y.u); else ok = false; }); return { u: u, ok: ok };
+}
+function qtdFalta() {
+  if (_qtdC) return; var q = qtdPed(), falta = [];
+  meusFeitos().forEach(function (r) { if (n(r.item_count || r.items_count || r.units)) return; lista(r.order_numbers).forEach(function (x) { x = String(x); if (q[x] == null && falta.indexOf(x) < 0) falta.push(x); }); });
+  if (!falta.length) return; falta = falta.slice(0, 80); _qtdC = true;
+  X.enviar('POST', '/logistics/printing/prepare', { order_numbers: falta, join_open_orders: false, excluded_networks: [] }).then(function (j) {
+    var q2 = qtdPed(), agora = Date.now();
+    lista(j && j.groups).forEach(function (g) { lista(g).forEach(function (o) { var u = 0; lista(o.items).concat(lista(o.exchanges)).forEach(function (i) { u += n(i.quantity); }); q2[String(o.number)] = { u: u, t: agora }; }); });
+    falta.forEach(function (x) { if (q2[x] == null) q2[x] = { u: 0, t: agora }; });   // o site não achou: não pede de novo
+    Object.keys(q2).forEach(function (k) { if (agora - (q2[k].t || 0) > 40 * 864e5) delete q2[k]; });   // guarda 40 dias
+    try { localStorage.setItem(QTD_K, JSON.stringify(q2)); } catch (e) { }
+  }).catch(function () { }).then(function () { _qtdC = false; X.manter(desenhar); });
+}
+/** Linha fechada (toque para abrir): só o resumo de hoje, para não encher a tela do separador. */
+function meuResumo() {
+  var per = MPER; MPER = 'hoje'; var conf = meusFeitos(), q = qtdPed(), peds = 0, prod = 0, min = 0; MPER = per;
+  conf.forEach(function (r) { peds += lista(r.order_numbers).length || 1; prod += prodRun(r, q).u; min += dur(r); });
+  var ph = min > 0 && prod > 0 ? Math.round(prod / (min / 60)) : 0;
+  return !MEU.runs ? (MEU.c ? 'buscando…' : '') : 'hoje ' + X.int(peds) + (peds === 1 ? ' pedido' : ' pedidos') + (ph ? ' · ' + X.int(ph) + ' produtos/h' : '');
+}
+function meuDiaHtml() {
+  carregarMeuDia();
+  var r0 = meuResumo();
+  var cab = '<button id="mAbre" style="display:flex;width:100%;align-items:center;gap:8px;margin-top:10px;padding:10px 12px;border:1px solid var(--ln);border-radius:12px;background:var(--sf2,transparent);color:var(--tx);font:inherit;cursor:pointer;text-align:left"><b style="flex:0 0 auto;font-size:13.5px">Seu desempenho</b><span class="cs" style="flex:1;min-width:0;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + F.esc(r0) + '</span><span style="flex:0 0 auto;font-size:13px;transition:transform .15s;' + (MEU.aberto ? 'transform:rotate(180deg)' : '') + '">▼</span></button>';
+  if (!MEU.aberto) return cab;
+  var h = cab + '<div class="pers" style="margin:12px 0 10px">' + [['hoje', 'Hoje'], ['7', '7 dias'], ['30', '30 dias']].map(function (x) { return '<b data-mper="' + x[0] + '"' + (MPER === x[0] ? ' class="on"' : '') + '>' + x[1] + '</b>'; }).join('') + '</div>';
+  if (!MEU.runs) return h + '<p class="cs" style="margin:0">' + (MEU.c ? 'Buscando o que você já separou…' : 'Não consegui ver suas separações agora.') + '</p>';
+  var conf = meusFeitos(), q = qtdPed(), peds = 0, prod = 0, semQ = false, min = 0, paradas = 0;
+  conf.forEach(function (r) { peds += lista(r.order_numbers).length || 1; var pr = prodRun(r, q); prod += pr.u; if (!pr.ok) semQ = true; min += dur(r); paradas += n(r.pause_count); });
+  var tm = conf.length ? min / conf.length : 0, ph = min > 0 && prod > 0 ? prod / (min / 60) : 0;
+  h += X.k4([
+    ['Foram para conferência', X.int(conf.length), conf.length === 1 ? 'separação' : 'separações'],
+    ['Pedidos concluídos', X.int(peds), ''],
+    ['Produtos', semQ && !prod ? '…' : X.int(prod), semQ ? (_qtdC ? 'buscando…' : 'alguns sem dado') : ''],
+    ['Produtos por hora', ph ? X.int(Math.round(ph)) : '—', min ? 'em ' + minutos(min) + ' separando' : ''],
+    ['Tempo médio', minutos(tm), 'por separação'],
+    ['Paradas', X.int(paradas), '']]);
+  if (MPER !== 'hoje') {
+    var dias = {}; conf.forEach(function (r) { var d = diaSP(r.ended_at || r.started_at); dias[d] = (dias[d] || 0) + (lista(r.order_numbers).length || 1); });
+    var dl = Object.keys(dias).sort();
+    if (dl.length) h += '<p class="cs" style="margin:10px 0 6px">Pedidos por dia</p>' + X.barras(dl.map(function (d) { return [X.dm(d), dias[d], null, '']; }), 'var(--verde)', function (v) { return X.int(v) + (n(v) === 1 ? ' pedido' : ' pedidos'); });
+  }
+  return h;
+}
+// botões Hoje / 7 dias / 30 dias do "meu desempenho" (o painel de gestão usa data-per)
+document.addEventListener('click', function (ev) {
+  if (ev.target.closest && ev.target.closest('#mAbre')) { MEU.aberto = !MEU.aberto; desenhar(); if (MEU.aberto) qtdFalta(); return; }
+  var t = ev.target.closest ? ev.target.closest('[data-mper]') : null; if (!t) return;
+  MPER = t.getAttribute('data-mper'); X.lembrar('sep_mper', MPER); desenhar(); qtdFalta();
+});
 function sepEntrar() {
   var c = (X.val('sCod') || '').trim(); if (!c) return; SEPR.cod = c; SEPR.oc = true; desenhar();
-  X.enviar('POST', '/separation/workers/login', { code: c }).then(function (w) { SEPR.w = w || { name: 'Separador' }; SEPR.run = runDoSeparador(c, SEPR.w); SEPR.itens = []; if (SEPR.run) sepFolhaItens(); guardarSep(); setTimeout(function () { var p = document.getElementById('sPed'); if (p) p.focus(); }, 50); })
+  X.enviar('POST', '/separation/workers/login', { code: c }).then(function (w) { SEPR.w = w || { name: 'Separador' }; MEU.aberto = false; carregarMeuDia(true); SEPR.run = runDoSeparador(c, SEPR.w); SEPR.itens = []; if (SEPR.run) sepFolhaItens(); guardarSep(); setTimeout(function () { var p = document.getElementById('sPed'); if (p) p.focus(); }, 50); })
     .catch(function (e) { F.toast(e.message || 'Código não encontrado'); }).then(function () { SEPR.oc = false; desenhar(); });
 }
 /** Pedidos impressos junto com estes (grupo de transporte ou mesmo cliente, já impressos e sem separação aberta). */
