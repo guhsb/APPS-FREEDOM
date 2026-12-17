@@ -315,15 +315,17 @@ function mPeriodo() {
 }
 // A lista do site demora (40 s a 2 min): fica GUARDADA no aparelho (30 dias, todos os separadores, só os campos usados)
 // e é buscada por trás ao abrir a tela e a cada 5 min. Quando o separador entra, os números aparecem na hora.
-var R30_K = 'sep_runs30', R30 = (function () { try { return JSON.parse(localStorage.getItem(R30_K) || 'null'); } catch (e) { return null; } })(), _r30c = false;
+var R30_K = 'sep_runs30', R30 = (function () { try { return JSON.parse(localStorage.getItem(R30_K) || 'null'); } catch (e) { return null; } })(), _r30c = false, _r30f = 0, _r30sem = false;
 function carregarRuns30(forcar) {
-  if (_r30c) return; if (!forcar && R30 && Date.now() - (R30.em || 0) < 2 * 60000) return;
+  if (_r30c || _r30sem) return;   // _r30sem: o login não tem permissão (403) — não adianta pedir de novo
+  if (!forcar && R30 && Date.now() - (R30.em || 0) < 2 * 60000) return;
+  if (Date.now() - _r30f < 3 * 60000) return;   // falhou há pouco: espera 3 min (antes pedia de novo sem parar)
   _r30c = true; MEU.c = true;
   var h = X.hoje(), de = X.iso(new Date(X.de(h).getTime() - 29 * 864e5));   // 30 dias de uma vez: os botões só filtram
   X.get('/separation/runs' + X.q({ all: 'true', de: de, ate: h })).then(function (j) {
     R30 = { em: Date.now(), runs: lista(j && j.runs).map(function (r) { return { id: r.id, worker_id: r.worker_id, worker_name: r.worker_name, worker_code: r.worker_code, status: r.status, order_numbers: lista(r.order_numbers).map(String), started_at: r.started_at, ended_at: r.ended_at, pause_count: r.pause_count, item_count: r.item_count || r.items_count || r.units, active_minutes: r.active_minutes }; }) };
     try { localStorage.setItem(R30_K, JSON.stringify(R30)); } catch (e) { }
-  }).catch(function () { }).then(function () { _r30c = false; MEU.c = false; if (SEPR.w) { X.manter(desenhar); qtdFalta(); } });
+  }).catch(function (e) { _r30f = Date.now(); if (e && e.status === 403) _r30sem = true; }).then(function () { _r30c = false; MEU.c = false; if (SEPR.w) { X.manter(desenhar); qtdFalta(); } });
 }
 function carregarMeuDia(forcar) {
   if (!SEPR.w) return; var cod = SEPR.cod;
@@ -368,7 +370,7 @@ function meuResumo() {
   var per = MPER; MPER = 'hoje'; var conf = meusFeitos(), q = qtdPed(), peds = 0, prod = 0, min = 0; MPER = per;
   conf.forEach(function (r) { peds += lista(r.order_numbers).length || 1; prod += prodRun(r, q).u; min += dur(r); });
   var ph = min > 0 && prod > 0 ? Math.round(prod / (min / 60)) : 0;
-  return !MEU.runs ? (MEU.c ? 'buscando…' : '') : 'hoje ' + X.int(peds) + (peds === 1 ? ' pedido' : ' pedidos') + (ph ? ' · ' + X.int(ph) + ' produtos/h' : '');
+  return !MEU.runs ? (MEU.c ? 'buscando…' : _r30sem ? 'sem permissão no site' : '') : 'hoje ' + X.int(peds) + (peds === 1 ? ' pedido' : ' pedidos') + (ph ? ' · ' + X.int(ph) + ' produtos/h' : '');
 }
 function meuDiaHtml() {
   carregarMeuDia();
@@ -376,7 +378,7 @@ function meuDiaHtml() {
   var cab = '<button id="mAbre" style="display:flex;width:100%;align-items:center;gap:8px;margin-top:10px;padding:10px 12px;border:1px solid var(--ln);border-radius:12px;background:var(--sf2,transparent);color:var(--tx);font:inherit;cursor:pointer;text-align:left"><b style="flex:0 0 auto;font-size:13.5px">Seu desempenho</b><span class="cs" style="flex:1;min-width:0;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + F.esc(r0) + '</span><span style="flex:0 0 auto;font-size:13px;transition:transform .15s;' + (MEU.aberto ? 'transform:rotate(180deg)' : '') + '">▼</span></button>';
   if (!MEU.aberto) return cab;
   var h = cab + '<div class="pers" style="margin:12px 0 10px">' + [['hoje', 'Hoje'], ['7', '7 dias'], ['30', '30 dias']].map(function (x) { return '<b data-mper="' + x[0] + '"' + (MPER === x[0] ? ' class="on"' : '') + '>' + x[1] + '</b>'; }).join('') + '</div>';
-  if (!MEU.runs) return h + '<p class="cs" style="margin:0">' + (MEU.c ? 'Buscando o que você já separou… (a primeira vez demora um pouco)' : 'Não consegui ver suas separações agora.') + '</p>';
+  if (!MEU.runs) return h + '<p class="cs" style="margin:0">' + (MEU.c ? 'Buscando o que você já separou… (a primeira vez demora um pouco)' : _r30sem ? 'O login deste aparelho ainda não tem permissão no site para ver o histórico de separações.' : 'Não consegui ver suas separações agora. Tento de novo em alguns minutos.') + '</p>';
   if (MEU.c) h += '<p class="cs" style="margin:-4px 0 8px">Atualizando… (números de ' + X.dh(new Date(R30.em).toISOString()) + ')</p>';
   var conf = meusFeitos(), q = qtdPed(), peds = 0, prod = 0, semQ = false, min = 0, paradas = 0;
   conf.forEach(function (r) { peds += lista(r.order_numbers).length || 1; var pr = prodRun(r, q); prod += pr.u; if (!pr.ok) semQ = true; min += dur(r); paradas += n(r.pause_count); });
@@ -732,9 +734,16 @@ document.getElementById('btVoltar').onclick = function () { try { App.voltar(); 
 document.getElementById('btAt').onclick = function () { S.hist = {}; if (S.aba === 'gestao') carregar(true); else if (SEPR.run) sepFolhaItens(); };
 window.temaMudou = function (t) { document.documentElement.setAttribute('data-tema', t); };
 F.topoSombra();
-S.gestor = X.lembrar('sep_gestor') === '1';   // abre com o que sabia; o site confirma logo em seguida
+// Login dos celulares dos separadores: o site libera o histórico (para "Seu desempenho"), mas no app ele NUNCA é gestor:
+// sem Painel de gestão e sem encerrar direto. Cada um vê só o que é do crachá digitado.
+var LOGIN_TERMINAL = ['separacao@cbfreedom.com.br'], TERMINAL = X.lembrar('sep_terminal') === '1';
+S.gestor = !TERMINAL && X.lembrar('sep_gestor') === '1';   // abre com o que sabia; o site confirma logo em seguida
 desenhar(); if (S.aba === 'gestao' && S.gestor) carregar();
-X.opc('/separation/management-access').then(function (a) { var g = !!(a && a.allowed === true); X.lembrar('sep_gestor', g ? '1' : ''); if (g !== S.gestor) { S.gestor = g; desenhar(); } });
+X.get('/auth/me').then(function (m) {
+  TERMINAL = LOGIN_TERMINAL.indexOf(String((m && m.login) || '').trim().toLowerCase()) >= 0; X.lembrar('sep_terminal', TERMINAL ? '1' : '');
+}).catch(function () { }).then(function () {
+  return X.opc('/separation/management-access').then(function (a) { var g = !TERMINAL && !!(a && a.allowed === true); X.lembrar('sep_gestor', g ? '1' : ''); if (g !== S.gestor) { S.gestor = g; if (!g) S.aba = 'sep'; desenhar(); } });
+});
 setTimeout(function () { var c = document.getElementById(SEPR.w ? 'sPed' : 'sCod'); if (c && window.innerWidth > 560) c.focus(); }, 200);
 // lista da Impressão por trás: itens da parada e pedidos impressos juntos (para abrir junto)
 setTimeout(function () { carregarSepPed(); try { var ab = JSON.parse((window.App && App.shell && App.shell()) || '{}').abas; if (!ab || lista(ab).some(function (a) { return a[0] === 'logistica'; })) { if (window.LG && LG.preImp) LG.preImp(); } } catch (e) { } }, 300);
