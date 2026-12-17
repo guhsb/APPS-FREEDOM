@@ -406,6 +406,14 @@ function sepIniciar() {
   };
   tentar(0);
 }
+/** Situação atual de uma separação no site ('' se não conseguiu ver). */
+function estadoNoSite(id) {
+  var de = new Date(Date.now() - 20 * 864e5).toISOString().slice(0, 10);
+  return X.get('/separation/runs' + X.q({ all: 'true', de: de, ate: X.hoje() })).then(function (j) {
+    var r = lista(j && j.runs).filter(function (x) { return String(x.id) === String(id); })[0];
+    return r ? String(r.status || '') : '';
+  }).catch(function () { return ''; });
+}
 /** Erro de demora (sem resposta, 502/503/504): o pedido pode ter chegado no site; não desfaz, tenta de novo. */
 function lento(e) { return !e || !e.status || e.status >= 500; }
 function acharRun(nums, cod) {
@@ -459,11 +467,18 @@ function sepTransicao(acao) {
           setTimeout(function () { mandar(id, n + 1); }, 20000); return;
         }
         if (fim && !SEPR.run) SEPR.aviso = '';
-        falhou(e);
+        // antes de desfazer, confere no site: o pedido pode já ter entrado na conferência e o site fechou a separação sozinho
+        // (ou a tentativa anterior chegou). Se já está como a gente queria, deu certo.
+        estadoNoSite(id).then(function (st) {
+          var feito = acao === 'concluir' ? (!!st && ['separando', 'parado', 'cancelado'].indexOf(st) < 0) : acao === 'cancelar' ? st === 'cancelado' : acao === 'pausar' ? st === 'parado' : st === 'separando';
+          if (feito) { if (fim) marcarFechada(id, st === 'cancelado' ? 'cancelado' : 'conferencia'); ok(); return; }
+          falhou(e, st);
+        });
       });
     };
     if (antes.id) mandar(antes.id); else (r.esperando = r.esperando || []).push(mandar);
-    function falhou(e) {
+    function falhou(e, stSite) {
+      if (stSite) e = { message: (e.message || 'erro') + ' (no site a separação está como "' + stSite + '")' };
       delete antes.enviando; guardarRunDo(cod, antes); if (fim) { var f0 = fechadas(); delete f0[antes.id]; try { localStorage.setItem('sep_fechadas', JSON.stringify(f0)); } catch (x) { } }
       if (acao === 'pausar') guardarParado(cod, r, true); if (acao === 'retomar') guardarParado(cod, antes);
       if (SEPR.cod === cod && (!SEPR.run || SEPR.run === r)) { SEPR.run = antes; guardarSep(); X.manter(desenhar); }
