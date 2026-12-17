@@ -15,7 +15,18 @@ namespace Freedom
     public class Ponte
     {
         readonly Janela j;
-        public Ponte(Janela j) { this.j = j; }
+        // tela dona desta ponte: cada tela tem a sua, e a resposta do site volta só para quem pediu
+        // (antes ia para Helpdesk, painel e telas completas juntas: listas grandes eram processadas 3 vezes)
+        readonly Microsoft.Web.WebView2.WinForms.WebView2 alvo;
+        public Ponte(Janela j) : this(j, null) { }
+        public Ponte(Janela j, Microsoft.Web.WebView2.WinForms.WebView2 alvo) { this.j = j; this.alvo = alvo; }
+
+        /// <summary>Entrega um resultado para a tela que pediu (sem dona conhecida: para as telas principais).</summary>
+        void ParaQuemPediu(string codigo)
+        {
+            if (alvo != null) { j.Js(alvo, codigo); return; }
+            j.JsApp(codigo); j.JsPainel(codigo); j.JsDash(codigo);
+        }
 
         static int N(object o) { try { return Convert.ToInt32(o); } catch (Exception) { return 0; } }
         static string Q(string s) { return JSONObject.Quote(s ?? ""); }
@@ -379,11 +390,7 @@ namespace Freedom
             Fundo(() =>
             {
                 var r = Chamado.Requisicao(metodo, caminho, corpo);
-                var cod = "window.apiResposta && apiResposta(" + req + "," + r.Status + "," + Q(r.Body) + ")";
-                // a tela que pediu pode ser o Helpdesk ou o painel (dashboards): entrega para as duas, cada uma só pega o próprio número
-                j.JsApp(cod);
-                j.JsPainel(cod);
-                j.JsDash(cod);
+                ParaQuemPediu("window.apiResposta && apiResposta(" + req + "," + r.Status + "," + Q(r.Body) + ")");
             });
         }
 
@@ -411,8 +418,7 @@ namespace Freedom
                     else { cod = r.Status; msg = Encoding.UTF8.GetString(r.Bytes); }
                 }
                 catch (Exception e) { cod = 0; msg = "Sem conexão com o site: " + e.Message; }
-                var js = "window.exportado && exportado(" + req + "," + cod + "," + Q(msg) + ")";
-                j.JsDash(js); j.JsPainel(js);
+                ParaQuemPediu("window.exportado && exportado(" + req + "," + cod + "," + Q(msg) + ")");
             });
         }
 

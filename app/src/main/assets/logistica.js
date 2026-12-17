@@ -893,6 +893,12 @@ var LG = (function () {
   function noPasso(et) { var rp = runsPorPedido(); return function (o) { return passo(o, rp) === et; }; }
   // com a Impressão aberta, confere a Separação a cada 1 min (quem começou, parou ou terminou)
   setInterval(function () { if (impNaTela() && st('imp').d && !document.hidden && !(X.siteSobrecarregado && X.siteSobrecarregado(180000))) carregarRuns(); }, 3 * 60000);   // de 3 em 3 min e não quando o site está sobrecarregado
+  // com a Impressão aberta, a lista se atualiza sozinha quando passa de 5 min (evita confirmar em cima de lista velha)
+  setInterval(function () {
+    var s = st('imp'); if (!impNaTela() || document.hidden || s._c || !s.d || Date.now() - (s.d.em || 0) < 5 * 60000) return;
+    if (X.siteSobrecarregado && X.siteSobrecarregado(180000)) return;
+    carregarImp();
+  }, 30000);
   function carregarRuns() {   // a Separação também é lenta no site: guarda a última e atualiza por trás
     var s = st('imp'); if (s._cr) return; if (!s.runs) { try { s.runs = JSON.parse(localStorage.getItem('imp_runs_v1') || 'null'); } catch (e) { } }
     var de = new Date(Date.now() - 20 * 864e5).toISOString().slice(0, 10);
@@ -914,7 +920,7 @@ var LG = (function () {
   function compactarImp(j) {   // guarda só o necessário (os faturados sem os itens) para caber no aparelho
     return { em: Date.now(), blocks: lista(j && j.blocks), releases: lista(j && j.releases), groups: lista(j && j.groups), orders: lista(j && j.orders).map(function (o) {
       var aberto = o.stage !== 'faturado';
-      return { n: String(o.number), dt: o.date, h: o.time, st: o.stage, sts: o.status, tp: o.type, cli: o.customer, cod: String(o.customer_code || ''), cid: o.city, uf: o.uf, rede: o.network, emp: o.company, vend: o.seller, conf: o.conference,
+      return { n: String(o.number), dt: o.date, h: o.time, st: o.stage, sto: o.stage, sts: o.status, tp: o.type, cli: o.customer, cod: String(o.customer_code || ''), cid: o.city, uf: o.uf, rede: o.network, emp: o.company, vend: o.seller, conf: o.conference,
         doc: docCli(o), canal: canalPed(o), pb: o.printed_by || '', pa: o.printed_at || '',
         v: F.n(o.total), nit: lista(o.items).length, troca: lista(o.exchanges).length, bloq: lista(o.blocked_by), so: !!o.alone, obs: o.observation || '', oc: o.oc || '', ent: o.delivery, car: o.carrier || '', rel: lista(o.related_printed),
         it: aberto ? lista(o.items).map(itemC) : null,
@@ -966,11 +972,12 @@ var LG = (function () {
   // A busca leva ~40 s. Se a pessoa sai da Logística e volta antes disso, a tela nova "pega carona" na busca que já
   // estava em andamento (o app entrega a resposta para a tela de painel aberta) em vez de começar outra do zero.
   function impVoo(v) { try { if (v) localStorage.setItem('imp_voo', JSON.stringify(v)); else localStorage.removeItem('imp_voo'); } catch (e) { } }
-  function impBuscar() { var p = X.get('/logistics/printing/orders'); impVoo({ id: F._req, t: Date.now() }); return p; }
+  function impBuscar() { var p = X.get('/logistics/printing/orders'); impVoo({ id: F._req, t: Date.now(), pg: location.pathname }); return p; }
   function impPegarVoo() {
     var v = null; try { v = JSON.parse(localStorage.getItem('imp_voo') || 'null'); } catch (e) { }
     var idade = v ? Date.now() - v.t : 1e9;
-    if (!v || idade > 70000 || F._pend[v.id]) return null;
+    // só a mesma tela recebe a resposta (o app entrega para quem pediu): busca de outra tela (ex.: Separação) não serve
+    if (!v || idade > 70000 || F._pend[v.id] || (v.pg && v.pg !== location.pathname)) return null;
     return new Promise(function (ok, falha) {
       var fim = setTimeout(function () { delete F._pend[v.id]; ok(null); }, Math.max(5000, 80000 - idade));
       F._pend[v.id] = function (r) { clearTimeout(fim); ok(r); };
@@ -1004,6 +1011,7 @@ var LG = (function () {
     if (!s._c && (!s.d || Date.now() - (s.d.em || 0) > 120000)) carregarImp();   // abre com a última lista e atualiza por trás
     var h = '<div class="seg"><b data-act="impSub" data-v="dash"' + (s.sub === 'dash' ? ' class="on"' : '') + '>Painel geral</b><b data-act="impSub" data-v="lista"' + (s.sub === 'lista' ? ' class="on"' : '') + '>Pedidos</b></div>';
     if (s._e) h += '<div class="aviso">' + F.ic('alerta') + '<span>' + F.esc(s._e) + '</span></div>';
+    h += cfAvisos();   // confirmação que não foi para o site: aviso + botão "Confirmar impressão"
     if (!s.d) return h + X.carregando('Buscando os pedidos no site pela primeira vez… (uns 40 segundos; das próximas vezes abre na hora)');
     h += '<p class="cs" style="margin:-2px 0 10px">' + (s._c ? 'Atualizando… ' : '') + 'Dados do WMC · lista de ' + X.dh(s.d.em) + ' · últimos 15 dias para pedidos fechados</p>';
     return h + (s.sub === 'dash' ? impPainel(s) : impLista(s));
@@ -1258,14 +1266,110 @@ var LG = (function () {
     if (mudou) try { localStorage.setItem('imp_feitos', JSON.stringify(f)); } catch (e) { }
     return d;
   }
-  function impMarcarImpressos(grupos) {
-    var s = st('imp'), nums = {}, n = 0, f = impFeitos(); grupos.forEach(function (g) { g.forEach(function (t) { nums[String(t.number)] = 1; f[String(t.number)] = Date.now(); }); });
+  /** Põe os pedidos em "Impresso" na tela na hora (sem esperar o site). recarregar=true busca a lista do site depois. */
+  function impMarcarImpressos(lst, recarregar) {
+    var s = st('imp'), nums = {}, n = 0, f = impFeitos(); lst.forEach(function (x) { x = String(x); nums[x] = 1; f[x] = Date.now(); });
     try { localStorage.setItem('imp_feitos', JSON.stringify(f)); } catch (e) { }
     s.marc = {};
     if (s.d) { s.d.orders.forEach(function (o) { if (nums[o.n] && (o.st === 'imprimir' || o.st === 'travado')) { o.st = 'impresso'; n++; } }); impGuardar(s.d); }
     if (n) F.toast(n + ' pedido' + (n > 1 ? 's foram' : ' foi') + ' para Impresso');
-    carregarImp(true);
+    if (recarregar) carregarImp(true); else if (impNaTela()) redesenhar();
   }
+
+  // ---- confirmação da impressão em segundo plano ----
+  // Ao "Confirmar impressão" a janela fecha na hora e o registro vai para esta fila (guardada no aparelho).
+  // A fila tenta sozinha até o site aceitar, mesmo se a pessoa sair da tela (continua quando a Logística abrir de novo).
+  // Se o site disser que o estado mudou (ex.: a 1ª tentativa gravou mas a resposta se perdeu), busca a lista e
+  // reenvia só o que ainda está "para imprimir"; se já está tudo impresso, dá como registrado.
+  var CF_K = 'imp_conf_fila';
+  function cfLer() { try { return JSON.parse(localStorage.getItem(CF_K) || '[]') || []; } catch (e) { return []; } }
+  function cfGravar(l) { try { if (l.length) localStorage.setItem(CF_K, JSON.stringify(l)); else localStorage.removeItem(CF_K); } catch (e) { } }
+  function cfAchar(id) { return cfLer().filter(function (x) { return x.id === id; })[0] || null; }
+  function cfAtualizar(id, mud) { var l = cfLer(); l.forEach(function (x) { if (x.id === id) Object.keys(mud).forEach(function (k) { x[k] = mud[k]; }); }); cfGravar(l); }
+  function cfTirar(id) { cfGravar(cfLer().filter(function (x) { return x.id !== id; })); }
+  function cfNovoId() { return (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : 'app-' + Date.now() + '-' + Math.random().toString(16).slice(2); }
+  function cfLista(l) { return l.map(function (n) { return '#' + F.esc(n); }).join(', '); }
+  /** Números, reimpressões e grupos de transporte a partir das folhas do site. */
+  function cfDeGrupos(gs) {
+    var todos = [], re = [], jun = [];
+    gs.forEach(function (g) {
+      g.forEach(function (t) { var nn = String(t.number); if (todos.indexOf(nn) < 0) todos.push(nn); if (['impresso', 'conferido', 'faturado'].indexOf(t.stage) >= 0 && re.indexOf(nn) < 0) re.push(nn); });
+      if (g.length > 1 && g.every(function (x) { return !x.alone; })) jun.push(g.map(function (x) { return String(x.number); }));
+    });
+    return { nums: todos, re: re, jun: jun };
+  }
+  // Regra: até 3 tentativas sozinho. Não foi: o pedido volta para "Para impressão" com aviso e botão "Confirmar impressão".
+  var CF_MAX = 3, cfOcupado = false;
+  function cfRodar() {
+    if (cfOcupado) return; var agora = Date.now();
+    var it = cfLer().filter(function (x) { return !x.falhou && (x.pronto || agora - x.em > 3 * 60000) && (x.prox || 0) <= agora && !(x.rodando && agora - x.rodando < 120000); })[0];
+    if (!it) return;
+    cfOcupado = true; cfAtualizar(it.id, { rodando: agora });
+    var tent = (it.tent || 0) + 1;
+    var fim = function (mud) { if (mud) cfAtualizar(it.id, Object.assign({ rodando: 0 }, mud)); cfOcupado = false; };
+    var deNovo = function (msg, mud) {   // falhou esta tentativa: tenta de novo ou, na 3ª, desiste e avisa
+      if (tent >= CF_MAX) { fim({ tent: tent }); cfFalhou(Object.assign({}, it, mud || {}), msg); return; }
+      fim(Object.assign({ tent: tent, prox: Date.now() + 15000 * tent }, mud || {}));   // 15 s, depois 30 s
+    };
+    X.enviar('POST', '/logistics/printing/confirm', { order_numbers: it.nums, reprint_order_numbers: it.re || [], request_id: it.rid || it.id }).then(function () {
+      cfTirar(it.id); cfOcupado = false; cfOk(it, '');
+    }).catch(function (e) {
+      var s = e.status;
+      if (!s || s >= 500 || s === 429 || s === 401) { deNovo(e.message || 'o site não respondeu'); return; }   // site lento, fora do ar ou sessão caiu
+      if (s === 403) { tent = CF_MAX; deNovo(e.message); return; }   // sem permissão: não adianta repetir
+      cfConferir(it, e, deNovo, fim);   // 409 "estado de impressão alterado" e outros: confere com a lista do site
+    });
+  }
+  /** Busca a lista do site e vê o que de fato falta registrar. */
+  function cfConferir(it, e, deNovo, fim) {
+    var p = carregarImp(true);
+    if (!p) { deNovo(e.message); return; }
+    p.then(function () {
+      var s = st('imp'); if (!s.d || s._e || Date.now() - (s.d.em || 0) > 120000) { deNovo(e.message); return; }
+      var falta = it.nums.filter(function (n) { var o = pedImp(n), e0 = o && (o.sto || o.st); return e0 === 'imprimir' || e0 === 'travado'; });
+      if (!falta.length) { cfTirar(it.id); cfOcupado = false; cfOk(it, 'já estava registrada'); return; }
+      // reenvia só o que falta, com um código de envio novo (o site recusou o anterior)
+      deNovo(e.message, { nums: falta, re: [], rid: cfNovoId() });
+    });
+  }
+  /** Botão "Confirmar impressão" do aviso: começa outra rodada de 3 tentativas. */
+  function cfTentarDeNovo(id) {
+    var it = cfAchar(id); X.fechar(); if (!it) return;
+    cfAtualizar(id, { falhou: false, msg: '', tent: 0, rid: cfNovoId(), prox: 0, rodando: 0, pronto: true });
+    impMarcarImpressos(it.nums, false);
+    F.toast('Enviando a confirmação de novo…');
+    cfRodar();
+  }
+  /** "Não foram impressas": tira o aviso e deixa os pedidos em Para impressão. */
+  function cfDescartar(id) { cfTirar(id); X.fechar(); F.toast('Os pedidos continuam em Para impressão'); redesenhar(); }
+  /** Aviso no topo da Impressão: confirmações que não foram para o site, com o botão para tentar de novo. */
+  function cfAvisos() {
+    var l = cfLer().filter(function (x) { return x.falhou; }); if (!l.length) return '';
+    return '<div class="card avImp"><div class="avT"><b>Impressão não registrada no site</b><span>' + l.length + ' envio' + (l.length > 1 ? 's' : '') + '</span></div>' +
+      l.map(function (x) {
+        return '<div class="avL ro"><i>' + F.ic('alerta') + '</i><p><b>Pedidos ' + cfLista(x.nums) + '</b><span>Tentei ' + CF_MAX + ' vezes e o site não registrou' + (x.msg ? ' (' + F.esc(x.msg) + ')' : '') + '. As folhas <b>podem já ter sido impressas</b>.</span></p>' +
+          '<div class="avA"><button class="btn cl mini" data-act="cfDescartar" data-v="' + F.esc(x.id) + '">Não foram impressas</button><button class="btn ro mini" data-act="cfDeNovo" data-v="' + F.esc(x.id) + '">Confirmar impressão</button></div></div>';
+      }).join('') + '</div>';
+  }
+  function cfOk(it, obs) {
+    F.toast('Impressão registrada no site' + (obs ? ' (' + obs + ')' : '') + ' · ' + it.nums.length + ' pedido' + (it.nums.length > 1 ? 's' : ''));
+    lista(it.jun).forEach(function (g) { X.enviar('POST', '/logistics/printing/groups', { order_numbers: g }).catch(function (e) { F.toast(e.message || 'Falha ao agrupar pedidos'); }); });
+    if (impNaTela() && !st('imp')._c) carregarImp(true);
+  }
+  function cfFalhou(it, msg) {
+    cfAtualizar(it.id, { falhou: true, msg: msg || '', nums: it.nums, re: it.re || [], rid: it.rid || it.id });
+    var f = impFeitos(); it.nums.forEach(function (n) { delete f[String(n)]; });   // o pedido volta para Para impressão, com o aviso
+    try { localStorage.setItem('imp_feitos', JSON.stringify(f)); } catch (e) { }
+    var s = st('imp'); if (s.d) { s.d.orders.forEach(function (o) { if (it.nums.indexOf(o.n) >= 0 && o.st === 'impresso' && (o.sto === 'imprimir' || o.sto === 'travado')) o.st = o.sto; }); impGuardar(s.d); }
+    cfDeNovoFn = function () { cfTentarDeNovo(it.id); }; cfDescFn = function () { cfDescartar(it.id); };
+    X.modal('Impressão não registrada no site', 'Tentei ' + CF_MAX + ' vezes registrar a impressão de ' + cfLista(it.nums) + (msg ? ': ' + F.esc(msg) : '') + '.',
+      '<p class="cs" style="margin:0">As folhas <b>podem já ter sido impressas</b>. Os pedidos voltaram para <b>Para impressão</b> com um aviso. Se as folhas saíram, toque em <b>Confirmar impressão</b> para enviar de novo.</p>',
+      [['cfDesc', 'Não foram impressas', 'cl'], ['cfDeNovo', 'Confirmar impressão', 'ro']]);
+    if (impNaTela()) redesenhar();
+  }
+  var cfDeNovoFn = null, cfDescFn = null;
+  setInterval(cfRodar, 15000);
+  setTimeout(cfRodar, 3000);   // abriu a Logística com confirmação pendente: continua de onde parou
   // ---- imprimir: as folhas saem na hora com a lista que o app já tem; o site confirma por trás ----
   // (o site leva vários segundos para "preparar"; antes a pessoa esperava isso para ver e imprimir)
   function itemObj(i) { return { code: i[0], description: i[1], quantity: i[2], unit: i[3], location: i[4], barcode: i[5], price: i[6], total: i[7] }; }
@@ -1296,32 +1400,25 @@ var LG = (function () {
     var s = st('imp'), nums = Object.keys(s.marc); if (!nums.length) return;
     var quando = new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }), locais = gruposLocais(nums), impresso = false, oficiais = null;
     var b = document.querySelector('[data-act="impFolhas"][data-v="' + modo + '"]'); if (b && !locais) { b.disabled = true; b.textContent = 'Preparando as folhas…'; }
-    var agrupar = function () {   // depois de confirmar a impressão: grupos com mais de um pedido viram grupo de transporte (igual ao site)
-      if (!impresso || !oficiais) return;
-      var gs = oficiais.filter(function (g) { return g.length > 1 && g.every(function (x) { return !x.alone; }); }); if (!gs.length) return;
-      Promise.all(gs.map(function (g) { return X.enviar('POST', '/logistics/printing/groups', { order_numbers: g.map(function (x) { return x.number; }) }); })).then(function () { impDepois(''); }, function (e) { F.toast(e.message || 'Falha ao agrupar pedidos'); });
-    };
     // ---- igual ao site: depois de imprimir, pergunta se as folhas saíram; só "Confirmar impressão" registra no site ----
-    var reqId = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : 'app-' + Date.now() + '-' + Math.random().toString(16).slice(2);
-    var querConfirmar = false, confirmando = false;
+    // Confirmar fecha tudo NA HORA: os pedidos vão para Impresso na tela e o registro no site segue pela fila (cfRodar).
+    var reqId = cfNovoId(), jaConfirmou = false;
     var depoisDeImprimir = function () {
       impresso = true;
       setTimeout(function () {
         X.modal('As folhas foram impressas?', 'Confirme apenas após verificar a saída da impressora. Cancelar mantém os pedidos na fila.', '', [['impNaoImp', 'Não foram impressas', 'cl'], ['impConf', 'Confirmar impressão', 'ro']]);
-        impConfFn = function () { querConfirmar = true; X.ocupado('impConf', true); X.erroModal(''); if (oficiais) confirmar(); else { var bt = document.querySelector('[data-m="impConf"]'); if (bt) bt.textContent = 'Aguardando o site preparar…'; } };
+        impConfFn = confirmarJa;
         impNaoImpFn = function () { X.fechar(); F.toast('Os pedidos continuam em Para impressão'); };
       }, 400);
     };
-    var confirmar = function (n) {
-      if (confirmando && !n) return; confirmando = true; n = n || 0;
-      var todos = [], re = []; oficiais.forEach(function (g) { g.forEach(function (t) { var nn = String(t.number); if (todos.indexOf(nn) < 0) todos.push(nn); if (['impresso', 'conferido', 'faturado'].indexOf(t.stage) >= 0 && re.indexOf(nn) < 0) re.push(nn); }); });
-      X.enviar('POST', '/logistics/printing/confirm', { order_numbers: todos, reprint_order_numbers: re, request_id: reqId }).then(function () {
-        X.fechar(); var ov = document.getElementById('folhas'); if (ov) { ov.remove(); document.documentElement.classList.remove('comFolhas'); }
-        impMarcarImpressos(oficiais); agrupar();
-      }).catch(function (e) {
-        if ((!e.status || e.status >= 500) && n < 5) { var bt = document.querySelector('[data-m="impConf"]'); if (bt) bt.textContent = 'Site lento · tentando de novo (' + (n + 1) + ')…'; setTimeout(function () { confirmar(n + 1); }, 15000); return; }
-        confirmando = false; X.ocupado('impConf', false); X.erroModal('Não foi possível confirmar o registro da impressão: ' + (e.message || 'erro') + '. Verifique a lista antes de tentar de novo.');
-      });
+    var confirmarJa = function () {
+      X.fechar(); var ov = document.getElementById('folhas'); if (ov) { ov.remove(); document.documentElement.classList.remove('comFolhas'); }
+      if (jaConfirmou) return;   // reimpressão das folhas que mudaram: o registro já está na fila
+      jaConfirmou = true;
+      var base = cfDeGrupos(oficiais || locais || nums.map(function (n) { return [{ number: n }]; }));
+      var l = cfLer(); l.push({ id: reqId, rid: reqId, nums: base.nums, re: base.re, jun: base.jun, pronto: !!oficiais, em: Date.now(), tent: 0, c409: 0, prox: 0 }); cfGravar(l);
+      impMarcarImpressos(base.nums, false);
+      cfRodar();
     };
     var ligar = function (ov) { ov.querySelector('#fImprimir').onclick = function () { imprimirJa('Separacao_' + nums[0]); depoisDeImprimir(); }; };
     if (locais) {   // na hora, sem esperar o site
@@ -1342,8 +1439,11 @@ var LG = (function () {
     };
     preparar().then(function (r) {
       var grupos = lista(r && r.groups).map(function (g) { return lista(g).filter(function (t) { var o = pedImp(t.number); return !(o && foraImp(o) && nums.indexOf(String(t.number)) < 0); }); }).filter(function (g) { return g && g.length; });
-      if (!grupos.length) { var e0 = document.getElementById('fEstado'); if (e0) e0.textContent = ''; F.toast('Nenhum pedido disponível para imprimir'); return; }
-      oficiais = grupos; if (querConfirmar) confirmar();
+      if (!grupos.length) { var e0 = document.getElementById('fEstado'); if (e0) e0.textContent = ''; F.toast('Nenhum pedido disponível para imprimir'); if (jaConfirmou) cfTirar(reqId); return; }
+      oficiais = grupos;
+      if (jaConfirmou && cfAchar(reqId)) {   // já confirmou antes do site preparar: completa a fila com os pedidos oficiais (inclui os que o site juntou)
+        var of = cfDeGrupos(grupos); cfAtualizar(reqId, { nums: of.nums, re: of.re, jun: of.jun, pronto: true, prox: 0 }); impMarcarImpressos(of.nums, false); cfRodar();
+      }
       if (!locais) { ligar(abrirFolhas(grupos, quando)); if (modo === 'imprimir') { setTimeout(function () { imprimirJa('Separacao_' + nums[0]); depoisDeImprimir(); }, 60); } return; }
       // confere com o que já saiu: pedido a mais (juntou outro do cliente) ou itens diferentes no WMC
       var ja = {}; locais.forEach(function (g) { g.forEach(function (t) { ja[t.number] = assinatura(t); }); });
@@ -1356,6 +1456,7 @@ var LG = (function () {
       impDifFn = function () { X.fechar(); ligar(abrirFolhas(difG, quando, 'Atualizadas pelo site')); };
     }).catch(function (e) {
       var est = document.getElementById('fEstado'); if (est) est.textContent = '';
+      if (jaConfirmou) { cfAtualizar(reqId, { pronto: true }); cfRodar(); return; }   // já confirmou: a fila tenta registrar mesmo assim e avisa se o site recusar
       if (locais) X.modal('O site não preparou a impressão', F.esc(e.message || 'O site não respondeu'), '<p class="cs" style="margin:0">Os pedidos continuam em <b>Para impressão</b>. Tente imprimir de novo daqui a pouco.</p>', [['cancelar', 'Entendi', 'ro']]);
       else F.toast(e.message || 'Não consegui preparar as folhas');
     }).then(function () { if (b) { b.disabled = false; } redesenhar(); });
@@ -1470,6 +1571,7 @@ var LG = (function () {
     consModo: function (v) { st('cons').modo = v; redesenhar(); },
     impSub: function (v) { st('imp').sub = v; redesenhar(); window.scrollTo(0, 0); },
     impAvTodos: function () { var s = st('imp'); s.avTodos = !s.avTodos; redesenhar(); },
+    cfDeNovo: function (v) { cfTentarDeNovo(v); }, cfDescartar: function (v) { cfDescartar(v); },
     impSoBloqX: function () { st('imp').soBloq = null; redesenhar(); },
     impEt: function (v) { var s = st('imp'); s.et = v; s.soBloq = null; s.sub = 'lista'; s.n = 25; redesenhar(); },
     impEtapa: function (v) { var s = st('imp'); s.sub = 'lista'; s.et = v === 'imprimir' || v === 'travado' ? 'imprimir' : v === 'impresso' ? 'impresso' : v === 'conferencia' ? 'separado' : PASSOS.some(function (p) { return p[0] === v; }) ? v : 'fim'; s.n = 25; redesenhar(); window.scrollTo(0, 0); },
@@ -1527,7 +1629,7 @@ var LG = (function () {
     nfExPed: function () { nfEx('orders'); }, nfExCli: function () { nfEx('customers'); }, nfExTipo: function () { nfEx('order-types'); },
     cfLimpar: function () { var s = st('conf'); s.f = {}; s.pag = 1; carregarConf(); }
   };
-  var MBOT = { cancelar: X.fechar, impOk: function () { if (impOkFn) impOkFn(); }, impDif: function () { if (impDifFn) impDifFn(); }, impConf: function () { if (impConfFn) impConfFn(); }, impNaoImp: function () { if (impNaoImpFn) impNaoImpFn(); }, loteOk: loteOk, loteTirarOk: loteTirarOk, salvarPed: salvarPed, sbRemOk: sbRemOk, sbEnviarOk: sbEnviarOk, relRemOk: relRemOk };
+  var MBOT = { cancelar: X.fechar, impOk: function () { if (impOkFn) impOkFn(); }, impDif: function () { if (impDifFn) impDifFn(); }, impConf: function () { if (impConfFn) impConfFn(); }, impNaoImp: function () { if (impNaoImpFn) impNaoImpFn(); }, cfDeNovo: function () { if (cfDeNovoFn) cfDeNovoFn(); }, cfDesc: function () { if (cfDescFn) cfDescFn(); }, loteOk: loteOk, loteTirarOk: loteTirarOk, salvarPed: salvarPed, sbRemOk: sbRemOk, sbEnviarOk: sbEnviarOk, relRemOk: relRemOk };
   var PAG = { vpF: [function () { var s = st('vp'); return { set pag(v) { s.pagF = v; } }; }, redesenhar], pend: [st.bind(null, 'pend'), carregarPend], vp: [st.bind(null, 'vp'), carregarVp], nf: [st.bind(null, 'nf'), carregarNf], conf: [st.bind(null, 'conf'), carregarConf],
     consPed: [function () { var s = st('cons'); return { set pag(v) { s.pagPed = v; } }; }, consPedidos] };
 

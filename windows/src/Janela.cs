@@ -38,7 +38,15 @@ namespace Freedom
         readonly Panel nav = new Panel();
         readonly Panel conteudo = new Panel();
         readonly Dictionary<string, BotaoAba> abas = new Dictionary<string, BotaoAba>();
-        WebView2 webApp, webSite, webPainel, webDash;
+        WebView2 webApp, webSite, webPainel;
+        // Comercial, Logística, Financeiro…: cada aba tem a sua tela e as últimas MAX_DASH ficam abertas por trás
+        // (antes era uma tela só, que recarregava tudo a cada troca de aba)
+        readonly Dictionary<string, WebView2> dashes = new Dictionary<string, WebView2>();
+        readonly List<string> dashUso = new List<string>();   // da usada há mais tempo para a mais recente
+        readonly HashSet<string> dashPreparando = new HashSet<string>();
+        const int MAX_DASH = 3;
+        /// <summary>Tela da aba aberta agora (se for Comercial/Logística/…).</summary>
+        WebView2 webDash { get { WebView2 w; return DASH.ContainsKey(aba ?? "") && dashes.TryGetValue(aba, out w) ? w : null; } }
         // layout novo: barra de cima (abas em pílula, sino), atalhos da esquerda e a janelinha de avisos do sino
         readonly WebView2 webTopo = new WebView2 { Dock = DockStyle.Top, Height = 76, Visible = false };
         readonly WebView2 webRail = new WebView2 { Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Bottom, Width = 78, Visible = false };
@@ -55,7 +63,6 @@ namespace Freedom
         int sinoX = -1;   // centro do sino (na barra de cima), para a setinha da janelinha apontar para ele
         string helpSub = "inicio";
         readonly Dictionary<string, string> subs = new Dictionary<string, string>();   // página -> partes (abas) que ela tem
-        string dashAtual;   // aba (comercial/logistica/admin) que está aberta no webDash
         static readonly Dictionary<string, string> DASH = new Dictionary<string, string> { { "comercial", "dash-comercial.html" }, { "logistica", "dash-logistica.html" }, { "financeiro", "dash-financeiro.html" }, { "inadimplencia", "dash-inadimplencia.html" }, { "separacao", "dash-separacao.html" }, { "admin", "admin.html" } };
         Panel caixaPainel;
         FlowLayoutPanel chips;
@@ -195,7 +202,7 @@ namespace Freedom
             if (caixaPainel != null) caixaPainel.BackColor = FUNDO;
             if (chips != null) chips.BackColor = FUNDO;
             webTopo.DefaultBackgroundColor = FUNDO; webRail.DefaultBackgroundColor = FUNDO;
-            foreach (var w in new[] { webApp, webPainel, webDash, webTopo, webRail, webSino }) if (w != null && w.CoreWebView2 != null) { w.DefaultBackgroundColor = FUNDO; try { w.CoreWebView2.ExecuteScriptAsync("window.temaMudou&&temaMudou(" + "'" + t + "')"); } catch (Exception) { } }
+            foreach (var w in new[] { webApp, webPainel, webTopo, webRail, webSino }.Concat(dashes.Values.ToList())) if (w != null && w.CoreWebView2 != null) { w.DefaultBackgroundColor = FUNDO; try { w.CoreWebView2.ExecuteScriptAsync("window.temaMudou&&temaMudou(" + "'" + t + "')"); } catch (Exception) { } }
             BarraTitulo();
             MontarChips();
             foreach (var b in abas.Values) b.Invalidate();
@@ -745,7 +752,7 @@ namespace Freedom
                     try { BeginInvoke((Action)(() => { try { c.Reload(); } catch (Exception) { } })); } catch (Exception) { }
             };
             c.SetVirtualHostNameToFolderMapping(HOST, Pastas.Sub("www"), CoreWebView2HostResourceAccessKind.Allow);
-            c.AddHostObjectToScript("App", ponte);
+            c.AddHostObjectToScript("App", new Ponte(this, w));   // uma ponte por tela: a resposta volta só para ela
             await c.AddScriptToExecuteOnDocumentCreatedAsync(
                 "try{if(location.host==='" + HOST + "'){window.App=chrome.webview.hostObjects.sync.App;}}catch(e){}");
             c.Settings.AreDevToolsEnabled = false;
@@ -794,7 +801,7 @@ namespace Freedom
             if (webApp == null) return;
             if (!Store.Logado())
             {
-                foreach (var w in new[] { webSite, webPainel, webDash }) if (w != null) w.Visible = false;
+                foreach (var w in new[] { webSite, webPainel }.Concat(dashes.Values.ToList())) if (w != null) w.Visible = false;
                 if (caixaPainel != null) caixaPainel.Visible = false;
                 webApp.Visible = true;
                 if (paginaApp != "login") { webApp.CoreWebView2.Navigate(ASSET + "login.html"); paginaApp = "login"; }
@@ -818,7 +825,7 @@ namespace Freedom
             if (nova == "painel") GarantirPainel();
             if (caixaPainel != null) caixaPainel.Visible = nova == "painel";
             if (DASH.ContainsKey(nova)) GarantirDash(nova);
-            if (webDash != null) webDash.Visible = DASH.ContainsKey(nova);
+            MostrarDashes();
             PintarAbas();
             if (nova == "helpdesk") { Helpdesk.MarcarVisto(); AvisarHelpdesk(); }
             if (nova == "painel" && Atualizador.Velho(2)) AtualizarPaineis();
@@ -947,39 +954,64 @@ namespace Freedom
 
         // ---------------- Comercial, Logística e Administração (telas completas, iguais ao site) ----------------
 
-        bool preparandoDash; int falhasDash;
+        int falhasDash;
         async void GarantirDash(string id)
         {
+            WebView2 w;
+            dashes.TryGetValue(id, out w);
             // tela que falhou ao preparar (motor do WebView2 caiu): descarta e cria de novo, em vez de ficar em branco para sempre
-            if (webDash != null && webDash.CoreWebView2 == null && !preparandoDash)
+            if (w != null && w.CoreWebView2 == null && !dashPreparando.Contains(id)) { FecharDash(id); w = null; }
+            if (w == null)
             {
-                try { conteudo.Controls.Remove(webDash); webDash.Dispose(); } catch (Exception) { }
-                webDash = null; dashAtual = null;
-            }
-            if (webDash == null)
-            {
-                var w = new WebView2 { DefaultBackgroundColor = FUNDO, Dock = DockStyle.Fill, Visible = false };
+                w = new WebView2 { DefaultBackgroundColor = FUNDO, Dock = DockStyle.Fill, Visible = false };
                 conteudo.Controls.Add(w);
                 w.BringToFront();
-                webDash = w; preparandoDash = true;
+                dashes[id] = w; dashPreparando.Add(id);
                 try { await Preparar(w); falhasDash = 0; }
                 catch (Exception)
                 {
-                    preparandoDash = false;
-                    try { conteudo.Controls.Remove(w); w.Dispose(); } catch (Exception) { }
-                    if (webDash == w) { webDash = null; dashAtual = null; }
-                    if (++falhasDash <= 1) { await Task.Delay(800); if (DASH.ContainsKey(aba)) GarantirDash(aba); }
+                    dashPreparando.Remove(id);
+                    WebView2 atual;
+                    if (!dashes.TryGetValue(id, out atual) || atual != w) return;   // fechada enquanto preparava (ex.: saiu do login)
+                    FecharDash(id);
+                    if (++falhasDash <= 1) { await Task.Delay(800); if (aba == id) GarantirDash(id); }
                     else Reiniciar();   // falhou de novo: reabre o app sozinho
                     return;
                 }
-                preparandoDash = false;
-                if (!DASH.ContainsKey(aba)) return;   // enquanto preparava, a pessoa foi para outra aba
-                id = aba;
+                dashPreparando.Remove(id);
+                WebView2 ainda;
+                if (!dashes.TryGetValue(id, out ainda) || ainda != w) return;   // fechada enquanto preparava
+                w.CoreWebView2.Navigate(ASSET + DASH[id] + "#aba=1");
             }
-            if (webDash.CoreWebView2 == null) return;   // ainda preparando: quem criou abre a tela certa
-            webDash.BringToFront();
-            webDash.Visible = aba == id;
-            if (dashAtual != id) { dashAtual = id; webDash.CoreWebView2.Navigate(ASSET + DASH[id] + "#aba=1"); }
+            else if (w.CoreWebView2 == null) return;   // ainda preparando: quem criou mostra quando ficar pronta
+            dashUso.Remove(id); dashUso.Add(id);
+            // muitas abas abertas: fecha a usada há mais tempo (nunca a que está na tela)
+            while (dashUso.Count > MAX_DASH)
+            {
+                var velha = dashUso.FirstOrDefault(k => k != aba);
+                if (velha == null) break;
+                FecharDash(velha);
+            }
+            MostrarDashes();
+        }
+
+        /// <summary>Mostra só a tela da aba aberta; as outras ficam por trás, gastando menos memória.</summary>
+        void MostrarDashes()
+        {
+            foreach (var kv in dashes)
+            {
+                bool ver = kv.Key == aba;
+                if (ver) kv.Value.BringToFront();
+                kv.Value.Visible = ver;
+                try { if (kv.Value.CoreWebView2 != null) kv.Value.CoreWebView2.MemoryUsageTargetLevel = ver ? CoreWebView2MemoryUsageTargetLevel.Normal : CoreWebView2MemoryUsageTargetLevel.Low; } catch (Exception) { }
+            }
+        }
+
+        void FecharDash(string id)
+        {
+            WebView2 w;
+            if (dashes.TryGetValue(id, out w)) { dashes.Remove(id); try { conteudo.Controls.Remove(w); w.Dispose(); } catch (Exception) { } }
+            dashUso.Remove(id);
         }
 
         // ---------------- painel ----------------
@@ -1122,7 +1154,8 @@ namespace Freedom
             try { if (webSite != null && webSite.CoreWebView2 != null) webSite.CoreWebView2.CookieManager.DeleteAllCookies(); } catch (Exception) { }
             if (webSite != null) { conteudo.Controls.Remove(webSite); webSite.Dispose(); webSite = null; }
             if (caixaPainel != null) { conteudo.Controls.Remove(caixaPainel); caixaPainel.Dispose(); caixaPainel = null; webPainel = null; chips = null; }
-            if (webDash != null) { conteudo.Controls.Remove(webDash); webDash.Dispose(); webDash = null; dashAtual = null; }
+            foreach (var k in dashes.Keys.ToList()) FecharDash(k);
+            dashPreparando.Clear();
             aba = "helpdesk";
             paginaApp = "";
             Carregar(null);
