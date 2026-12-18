@@ -70,42 +70,9 @@
 <div id="c" data-solto><div class="carregando"><i></i>Buscando as entregas…</div></div>
 <script src="base.js"></script>
 <script src="dash.js"></script>
+<script src="transporte.js"></script>
 <script>
-var X = Dash, POR_PAG = 30, MAX_LOCAL = 800;
-/**
- * Cada caixa/cartão: [id, rótulo, explicação, parâmetros do site, teste no aparelho].
- * Mesmos grupos do painel de rastreio: 1 · Pedido → 2 · Faturamento → 3 · Transportadora.
- */
-var FLUXO = [
-  ['1 · Pedido', 'violeta', [
-    ['nimp', 'Não impresso', 'aguardando impressão', { stage: 'not_printed' }, function (x) { return x.internal_stage === 'not_printed'; }],
-    ['imp', 'Impresso', 'aguardando separação', { stage: 'printed' }, function (x) { return x.internal_stage === 'printed'; }],
-    ['sep', 'Em separação', 'separando agora', { stage: 'separating' }, function (x) { return x.internal_stage === 'separating'; }],
-    ['conf', 'Em conferência', 'conferindo no WMC', { stage: 'conference' }, function (x) { return x.internal_stage === 'conference'; }],
-    ['confd', 'Conferido', 'aguardando faturar', { stage: 'conferred' }, function (x) { return x.internal_stage === 'conferred'; }]]],
-  ['2 · Faturamento', 'laranja', [
-    ['fat', 'Faturado', 'aguardando coleta', { group: 'invoiced' }, function (x) { return x.operational_group === 'invoiced'; }]]],
-  ['3 · Transportadora', 'azul', [
-    ['tran', 'Em trânsito', 'coletado, na estrada', { group: 'in_transit' }, function (x) { return x.operational_group === 'in_transit'; }],
-    ['saiu', 'Saiu p/ entrega', 'chega hoje/amanhã', { group: 'out_for_delivery' }, function (x) { return x.operational_group === 'out_for_delivery'; }],
-    ['ent', 'Entregue', 'já entregues', { show: 'delivered' }, null]]]
-];
-var CARTOES = [
-  ['aberto', 'Em aberto', 'todos os pedidos não entregues', 'tx', {}, function () { return true; }],
-  ['oco', 'Com ocorrência', 'recusa, avaria, ausente…', 'rosa', { group: 'active_occurrence' }, function (x) { return x.operational_group === 'active_occurrence'; }],
-  ['atr', 'Atrasadas', 'passaram da previsão', 'rosa', { group: 'overdue' }, function (x) { return x.operational_group === 'overdue'; }],
-  ['par', 'Paradas', 'sem movimento há 3+ dias', 'laranja', { group: 'stalled' }, function (x) { return x.operational_group === 'stalled'; }]
-];
-var EXTRAS = [
-  ['srast', 'Faturado sem rastreio', { group: 'without_tracking' }, function (x) { return x.operational_group === 'without_tracking'; }],
-  ['stransp', 'Sem transportadora na NF', { group: 'without_carrier' }, function (x) { return x.operational_group === 'without_carrier'; }],
-  ['vinc', 'Pendência de vínculo', { group: 'pending_link' }, function (x) { return x.operational_group === 'pending_link'; }]
-];
-var TODAS = {};
-FLUXO.forEach(function (g) { g[2].forEach(function (b) { TODAS[b[0]] = { rot: b[1], p: b[3], t: b[4] }; }); });
-CARTOES.forEach(function (b) { TODAS[b[0]] = { rot: b[1], p: b[4], t: b[5] }; });
-EXTRAS.forEach(function (b) { TODAS[b[0]] = { rot: b[1], p: b[2], t: b[3] }; });
-
+var X = Dash, POR_PAG = 30, FLUXO = TR.FLUXO, CARTOES = TR.CARTOES, EXTRAS = TR.EXTRAS, TODAS = TR.TODAS;
 var GRUPO = {
   active_occurrence: ['Com ocorrência', 'rosa'], overdue: ['Previsão ultrapassada', 'rosa'], stalled: ['Entrega parada', 'laranja'],
   in_transit: ['Em trânsito', 'azul'], out_for_delivery: ['Saiu para entrega', 'violeta'], delivered: ['Entregue', 'verde'],
@@ -121,124 +88,67 @@ var RASTREIO = {
   delayed: 'Atraso informado', stalled: 'Movimentação interrompida'
 };
 var ALERTA = { not_printed_1d: 'Não impresso há 1 dia', not_conferred_3d: 'Não conferido há 3 dias', separation_paused: 'Separação pausada', active_occurrence: 'Ocorrência ativa', overdue: 'Previsão ultrapassada', stalled: 'Parada há 3 dias' };
-var CAMPOS = ['record_kind', 'order_number', 'sale_number', 'customer_name', 'invoice_number', 'invoice_date', 'order_date', 'carrier_code', 'carrier_name', 'internal_stage', 'internal_stage_at',
-  'operational_group', 'operational_alerts', 'tracking_state', 'tracking_expected_at', 'tracking_delivered_at', 'tracking_collected_at', 'tracking_last_movement_at', 'tracking_shared',
-  'tracking_main_invoice_number', 'seller_commercial_name', 'seller_name', 'network_name', 'customer_city', 'customer_uf', 'company_name'];
 
 var f = { v: X.lembrar('tr_v') || 'aberto', busca: '', transp: X.lembrar('tr_transp') || '' };
 if (!TODAS[f.v]) f.v = 'aberto';
-var escopo = null, transps = X.cache('tr_transps') || [], seq = 0, carregandoAgora = false, semDados = '';
-/** "local": todas as entregas em aberto ficam no aparelho e as contas são feitas aqui (vendedor). "site": o site filtra e conta (quem vê tudo). */
-var base = null;            // { modo, quando, itens (local), total, cont }
-var cont = {};              // números das caixas no modo site
-var lista = null;           // lista que vem do site: { k, it, pag, total }
-var mostrar = POR_PAG, ab = {}, det = {}, prog = '';
+var esc = null, transps = TR.ler('tr_transps') || [], carregandoAgora = false, semDados = '';
+/** base = o que está guardado no aparelho (TR): modo "local" (todas as entregas do vendedor) ou "site" (só os números). */
+var base = null, lista = null, mostrar = POR_PAG, ab = {}, det = {}, prog = '';
 
-function get(caminho, _tent) {
-  return F.api('GET', caminho).then(function (r) {
-    if (r.status === 200 || r.status === 204) return r.json || {};
-    // o site às vezes responde 503 quando chegam várias consultas juntas: espera um pouco e tenta de novo (até 2 vezes)
-    if (r.status >= 502 && r.status <= 504 && (_tent || 0) < 2) return new Promise(function (ok) { setTimeout(ok, 1500 * ((_tent || 0) + 1)); }).then(function () { return get(caminho, (_tent || 0) + 1); });
-    var dt = r.json && r.json.detail, cod = dt && typeof dt === 'object' ? dt.code : '';
-    var e = new Error(cod === 'transport_data_not_published' ? 'O site ainda não liberou as entregas. Assim que os dados forem publicados, esta tela mostra tudo.' :
-      cod === 'transport_access_denied' ? 'Seu login não tem acesso às entregas.' : F.erroApi(r, 'Não consegui carregar as entregas'));
-    e.code = cod; e.status = r.status; throw e;
-  });
-}
-function acharEscopo() {
-  if (escopo) return Promise.resolve(escopo);
-  return get('/auth/me').then(function (me) {
-    escopo = (me.permissions || []).indexOf('transport:view_all') >= 0 ? 'all' : 'own'; X.lembrar('tr_escopo', escopo); return escopo;
-  }).catch(function () { escopo = X.lembrar('tr_escopo') || 'own'; return escopo; });
-}
-function urlR(p, pag, tam, comBusca, semTransp) {
-  var o = { scope: escopo, show: 'open', page: pag || 1, page_size: tam || POR_PAG, carrier: semTransp ? '' : f.transp, search: comBusca ? f.busca.trim() : '' };
-  for (var k in p) o[k] = p[k];
-  return '/transport/tracking-records' + X.q(o);
-}
-function enxuto(x) { var o = {}; CAMPOS.forEach(function (c) { if (x[c] != null) o[c] = x[c]; }); return o; }
-function chaveBase() { return 'tr_base|' + escopo; }
 function pegarTransps() {
   if (transps.length) return Promise.resolve();
-  return get('/transport/filters').then(function (j) { transps = (j.carriers || []).map(function (c) { return [c.code, nomeTransp(c.name)]; }); X.cache('tr_transps', transps); }).catch(function () { });
+  return TR.get('/transport/filters').then(function (j) { transps = (j.carriers || []).map(function (c) { return [c.code, nomeTransp(c.name)]; }); TR.gravar('tr_transps', transps); X.manter(desenhar); }).catch(function () { });
 }
-
-// ---------- carga ----------
+/** Pega o que está guardado (a página de início atualiza por trás) e só busca no site se estiver velho ou se pedir. */
 function carregar(forcar) {
   if (carregandoAgora && !forcar) return;
-  var meu = ++seq;
-  carregandoAgora = true; document.getElementById('btAt').classList.add('gira');
-  acharEscopo().then(function () {
-    if (meu !== seq) return;
-    if (!base) { var c = X.cache(chaveBase()); if (c && (c.modo === 'local' || (c.transp || '') === f.transp)) { base = c; cont = c.cont || {}; } X.manter(desenhar); }
-    var lento = setTimeout(function () { if (meu === seq && !base) { prog = 'O site leva uns segundos…'; X.manter(desenhar); } }, 2500);
-    // 1ª página dos abertos: diz quantos são e decide o modo
-    return get(urlR({}, 1, 100, false, true)).then(function (j) {
-      clearTimeout(lento);
-      if (meu !== seq) return;
-      semDados = ''; document.getElementById('aviso').innerHTML = '';
-      var total = F.n(j.total), itens = (j.items || []).map(enxuto);
-      if (total <= MAX_LOCAL) return paginas(meu, itens, total);
-      if (!base || base.modo !== 'site' || (base.transp || '') !== f.transp) cont = {};
-      if (!f.transp) cont.aberto = total;
-      base = { modo: 'site', transp: f.transp, quando: new Date().toISOString(), total: total, cont: cont };
-      lista = null; X.manter(desenhar);
-      return pegarTransps().then(function () { X.manter(desenhar); return contarNoSite(meu); });
-    }).catch(function (e) {
-      clearTimeout(lento);
-      if (meu !== seq) return;
-      if (e.code === 'transport_data_not_published' || e.code === 'transport_access_denied') { semDados = e.message; base = null; document.getElementById('aviso').innerHTML = ''; }
-      else document.getElementById('aviso').innerHTML = X.erro(e.message || 'Não consegui carregar');
-    });
-  }).then(function () { if (meu !== seq) return; prog = ''; carregandoAgora = false; document.getElementById('btAt').classList.remove('gira'); X.manter(desenhar); });
+  TR.quem().then(function (q) {
+    esc = q.esc;
+    var g = TR.guardado(esc);
+    if (g && (g.modo === 'local' || (g.transp || '') === f.transp)) { base = g; X.manter(desenhar); }
+    var velho = !base || Date.now() - new Date(base.quando).getTime() > TR.VELHO;
+    if (!forcar && !velho) return pegarTransps();
+    carregandoAgora = true; document.getElementById('btAt').classList.add('gira');
+    var lento = setTimeout(function () { if (!base) { prog = 'O site leva uns segundos…'; X.manter(desenhar); } }, 2500);
+    return TR.atualizar({ forcar: true, transp: f.transp, aviso: function (b, txt) { if (b) base = b; prog = txt; X.manter(desenhar); } })
+      .then(function () { semDados = ''; document.getElementById('aviso').innerHTML = ''; lista = null; },
+        function (e) {
+          // sem dados no site agora: quem já tem a última atualização guardada continua vendo, com o aviso em cima
+          if (e.code === 'transport_data_not_published' && base) document.getElementById('aviso').innerHTML = X.erro('O site está sem os dados de entrega neste momento. Mostrando a última atualização (' + X.dh(base.quando) + ').');
+          else if (e.code === 'transport_data_not_published' || e.code === 'transport_access_denied') { semDados = e.message; base = null; document.getElementById('aviso').innerHTML = ''; }
+          else document.getElementById('aviso').innerHTML = X.erro(e.message || 'Não consegui carregar');
+        })
+      .then(function () { clearTimeout(lento); return pegarTransps(); });
+  }).then(function () { prog = ''; carregandoAgora = false; document.getElementById('btAt').classList.remove('gira'); X.manter(desenhar); });
 }
-/** Modo aparelho: busca as outras páginas (100 por vez), uma de cada vez. */
-function paginas(meu, itens, total) {
-  var pags = Math.ceil(total / 100), p = 1;
-  function proxima() {
-    if (meu !== seq) return;
-    if (p >= pags) return fim();
-    p++; prog = 'Buscando as entregas… ' + X.int(Math.min(p * 100, total)) + ' de ' + X.int(total); X.manter(desenhar);
-    return get(urlR({}, p, 100, false, true)).then(function (k) { itens = itens.concat((k.items || []).map(enxuto)); return proxima(); });
-  }
-  function fim() {
-    var antes = base && base.cont ? base.cont.ent : null;
-    base = { modo: 'local', quando: new Date().toISOString(), itens: itens, total: total, cont: { ent: antes } };
-    X.cache(chaveBase(), base);
-    lista = null; prog = ''; X.manter(desenhar);
-    // entregues: só o total (1 linha)
-    return get(urlR({ show: 'delivered' }, 1, 1, false, true)).then(function (k) { if (meu !== seq) return; base.cont.ent = F.n(k.total); X.cache(chaveBase(), base); }).catch(function () { })
-      .then(pegarTransps).then(function () { X.manter(desenhar); });
-  }
-  return proxima();
+/** A página de início (ou outra janela) atualizou os dados: redesenha com o novo. */
+function conferirGuardado() {
+  if (!esc || carregandoAgora) return;
+  var g = TR.guardado(esc);
+  if (g && (!base || g.quando !== base.quando || JSON.stringify(g.cont) !== JSON.stringify(base.cont)) && (g.modo === 'local' || (g.transp || '') === f.transp)) { base = g; lista = null; X.manter(desenhar); }
 }
-/** Modo site: pede só o total (1 linha) de cada caixa, uma de cada vez (o site não gosta de várias juntas). */
-function contarNoSite(meu) {
-  var ids = f.transp ? ['aberto'] : []; FLUXO.forEach(function (g) { g[2].forEach(function (b) { ids.push(b[0]); }); }); CARTOES.forEach(function (b) { if (b[0] !== 'aberto') ids.push(b[0]); }); EXTRAS.forEach(function (b) { ids.push(b[0]); });
-  return ids.reduce(function (fila, id) {
-    return fila.then(function () {
-      if (meu !== seq) return;
-      return get(urlR(TODAS[id].p, 1, 1)).then(function (j) { if (meu !== seq) return; cont[id] = F.n(j.total); base.cont = cont; X.cache(chaveBase(), base); X.manter(desenhar); }).catch(function () { });
-    });
-  }, Promise.resolve());
-}
+window.addEventListener('storage', function (ev) { if (ev.key && ev.key.indexOf('tr_dados|') === 0) conferirGuardado(); });
+setInterval(conferirGuardado, 20000);
+setInterval(function () { if (document.visibilityState !== 'hidden') carregar(false); }, 5 * 60000);
+
 /** Lista vinda do site (modo site, ou "Entregue" em qualquer modo). */
+function chaveLista() { return TR.url(esc, TODAS[f.v].p, { tam: POR_PAG, transp: f.transp, busca: f.busca.trim() }); }
 function carregarLista(mais) {
-  var k = urlR(TODAS[f.v].p, mais ? lista.pag + 1 : 1, POR_PAG, true);
-  if (!mais) { var c = X.cache('tr_l|' + k); lista = c && c.k === k ? c : { k: k, it: null, pag: 1, total: 0 }; lista.k = k; }
-  var k0 = lista.k;
-  return get(k).then(function (j) {
+  var k = chaveLista();
+  if (!mais) { var c = TR.ler('tr_l|' + k); lista = c && c.k === k ? c : { k: k, it: null, pag: 1, total: 0 }; }
+  var k0 = lista.k, pag = mais ? lista.pag + 1 : 1;
+  return TR.get(TR.url(esc, TODAS[f.v].p, { pag: pag, tam: POR_PAG, transp: f.transp, busca: f.busca.trim() })).then(function (j) {
     if (!lista || lista.k !== k0) return;
     if (mais) { lista.pag++; lista.it = lista.it.concat(j.items || []); }
-    else { lista.it = j.items || []; lista.total = F.n(j.total); lista.pag = 1; lista.erro = ''; X.cache('tr_l|' + k, { k: k, it: lista.it, pag: 1, total: lista.total }); }
+    else { lista.it = j.items || []; lista.total = F.n(j.total); lista.pag = 1; lista.erro = ''; TR.gravar('tr_l|' + k, { k: k, it: lista.it, pag: 1, total: lista.total }); }
   }).catch(function (e) { if (lista && lista.k === k0 && !lista.it) lista.erro = e.message; else F.toast(e.message); }).then(function () { X.manter(desenhar); });
 }
 function abrir(k) {
   ab[k] = !ab[k]; desenhar();
   if (!ab[k] || det[k] || k.charAt(0) === 'v') return;
   det[k] = 'c'; var r = {};
-  get('/transport/deliveries/' + encodeURIComponent(k)).catch(function () { return null; })
-    .then(function (p) { r.p = p; return get('/transport/deliveries/' + encodeURIComponent(k) + '/history').catch(function () { return null; }); })
+  TR.get('/transport/deliveries/' + encodeURIComponent(k)).catch(function () { return null; })
+    .then(function (p) { r.p = p; return TR.get('/transport/deliveries/' + encodeURIComponent(k) + '/history').catch(function () { return null; }); })
     .then(function (h) { det[k] = { p: r.p, h: h }; X.manter(desenhar); });
 }
 
@@ -250,11 +160,12 @@ function bate(x) {
 }
 function numero(id) {
   if (!base) return null;
+  var c = base.cont || {};
   if (base.modo === 'local') {
-    if (id === 'ent') return base.cont ? base.cont.ent : null;
+    if (id === 'ent') return c.ent;
     var t = TODAS[id].t, n = 0; base.itens.forEach(function (x) { if (t(x) && bate(x)) n++; }); return n;
   }
-  return cont[id];
+  return c[id];
 }
 
 // ---------- textos ----------
@@ -275,7 +186,7 @@ function linha(x) {
   var k = chave(x), tr = nomeTransp(x.carrier_name), rs = x.tracking_state ? RASTREIO[x.tracking_state] || '' : '';
   var ent = x.tracking_delivered_at, prev = x.tracking_expected_at;
   var dir = ent ? '<b>' + dm(ent) + '</b>entregue' : prev ? '<b' + (atrasada(x) ? ' class="atr"' : '') + '>' + dm(prev) + '</b>previsão' : x.invoice_date ? '<b>' + dm(x.invoice_date) + '</b>faturado' : x.order_date ? '<b>' + dm(x.order_date) + '</b>lançado' : '';
-  // 3ª linha: depois de faturado, o último retorno da transportadora; antes, a etapa interna com a hora
+  // 3ª linha: antes de faturar, a etapa interna com a hora; depois, o último retorno da transportadora
   var l3 = x.internal_stage && x.internal_stage !== 'invoiced' ? (ETAPA[x.internal_stage] || '') + (x.internal_stage_at ? ' · ' + X.dh(x.internal_stage_at) : '')
     : rs + (x.tracking_last_movement_at ? (rs ? ' · ' : '') + X.dh(x.tracking_last_movement_at) : '');
   var alertas = (x.operational_alerts || []).filter(function (a) { return a !== x.operational_group; }).map(function (a) { return '<span class="al">' + F.esc(ALERTA[a] || a) + '</span>'; }).join('');
@@ -319,7 +230,7 @@ function desenhar() {
   var sub = document.getElementById('sub'), h = '';
   if (semDados) { sub.textContent = 'Acompanhamento de entregas'; document.getElementById('c').innerHTML = X.card('', '', '<div class="vazio2">' + F.esc(semDados) + '</div>'); return; }
   if (!base) { sub.textContent = 'Carregando…'; document.getElementById('c').innerHTML = X.carregando(prog || 'Buscando as entregas…'); return; }
-  sub.textContent = (escopo === 'own' ? 'Suas entregas' : 'Todas as entregas') + ' · atualizado ' + X.dh(base.quando);
+  sub.textContent = (esc === 'own' ? 'Suas entregas' : 'Todas as entregas') + ' · atualizado ' + X.dh(base.quando);
   // andamento dos pedidos
   var fl = FLUXO.map(function (g) {
     return '<div class="gr" data-n="' + g[2].length + '" style="flex:' + Math.max(g[2].length, 1.6) + ';color:var(--' + g[1] + ')"><div class="gh">' + g[0] + '</div><div class="bx">' + g[2].map(function (b, i) {
@@ -339,7 +250,7 @@ function desenhar() {
     corpo = !it.length ? '<div class="vazio2">Nenhum pedido aqui.</div>' : it.slice(0, mostrar).map(linha).join('') + (it.length > mostrar ? '<button class="mais" id="btMais">Ver mais (' + X.int(it.length - mostrar) + ')</button>' : '');
     h += X.card(titulo + ' · ' + X.int(it.length), 'Toque no pedido para ver as datas e o histórico', corpo);
   } else {
-    if (!lista || lista.k !== urlR(TODAS[f.v].p, 1, POR_PAG, true)) carregarLista(false);
+    if (!lista || lista.k !== chaveLista()) carregarLista(false);
     corpo = lista.erro ? '<div class="vazio2">' + F.esc(lista.erro) + '</div>' : !lista.it ? X.carregando('Buscando…') : !lista.it.length ? '<div class="vazio2">Nenhum pedido aqui.</div>' :
       lista.it.map(linha).join('') + (lista.it.length < lista.total ? '<button class="mais" id="btMais">Ver mais (' + X.int(lista.total - lista.it.length) + ')</button>' : '');
     h += X.card(titulo + (lista.it ? ' · ' + X.int(lista.total) : ''), 'Toque no pedido para ver as datas e o histórico', corpo);
@@ -361,7 +272,7 @@ document.addEventListener('click', function (ev) {
 var buscar = X.espera(function () { mostrar = POR_PAG; ab = {}; X.manter(desenhar); }, 400);
 document.addEventListener('input', function (ev) { if (ev.target.id === 'fBusca') { f.busca = ev.target.value; buscar(); } });
 document.addEventListener('change', function (ev) {
-  if (ev.target.id === 'fTransp') { f.transp = ev.target.value; X.lembrar('tr_transp', f.transp); mostrar = POR_PAG; ab = {}; if (base && base.modo === 'local') X.manter(desenhar); else { base = null; cont = {}; lista = null; carregar(true); } }
+  if (ev.target.id === 'fTransp') { f.transp = ev.target.value; X.lembrar('tr_transp', f.transp); mostrar = POR_PAG; ab = {}; lista = null; if (base && base.modo === 'local') X.manter(desenhar); else carregar(true); }
 });
 document.getElementById('btVoltar').innerHTML = F.ic('seta');
 document.getElementById('btAt').innerHTML = F.ic('atualizar');
@@ -369,6 +280,6 @@ document.getElementById('btVoltar').onclick = function () { try { App.voltar(); 
 document.getElementById('btAt').onclick = function () { det = {}; lista = null; carregar(true); };
 window.temaMudou = function (t) { document.documentElement.setAttribute('data-tema', t); };
 F.topoSombra();
-desenhar(); carregar();
+desenhar(); carregar(false);
 </script>
 </body></html>

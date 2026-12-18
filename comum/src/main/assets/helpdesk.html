@@ -59,6 +59,8 @@ select{background:var(--sf2);color:var(--tx);border:1px solid var(--ln2);border-
   <button class="bt" id="btAt" aria-label="Verificar agora"></button></div>
 <div id="conteudo"><div class="carregando"><i></i>Carregando…</div></div>
 <script src="base.js"></script>
+<script src="transporte.js"></script>
+<script>try { TR.fundo(); } catch (e) { }   // deixa a aba Transporte sempre pronta (atualiza por trás)</script>
 <script>
 // avisos de notificação/bateria: o X esconde por 7 dias (voltam se o problema continuar)
 function escondido(k) { try { return Date.now() - (+localStorage.getItem('hd_x_' + k) || 0) < 7 * 864e5; } catch (e) { return false; } }
