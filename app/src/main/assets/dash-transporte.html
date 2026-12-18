@@ -106,7 +106,7 @@ function carregar(forcar) {
     esc = q.esc;
     var g = TR.guardado(esc);
     if (g && (g.modo === 'local' || (g.transp || '') === f.transp)) { base = g; X.manter(desenhar); }
-    var velho = !base || Date.now() - new Date(base.quando).getTime() > TR.VELHO;
+    var velho = !base || base.parcial || Date.now() - new Date(base.quando).getTime() > (base.total > TR.GRANDE ? TR.VELHO_GRANDE : TR.VELHO);
     if (!forcar && !velho) return pegarTransps();
     carregandoAgora = true; document.getElementById('btAt').classList.add('gira');
     var lento = setTimeout(function () { if (!base) { prog = 'O site leva uns segundos…'; X.manter(desenhar); } }, 2500);
@@ -179,6 +179,7 @@ function dm(s) { return s ? X.dm(String(s).slice(0, 10)) : '—'; }
 function atrasada(x) { return !x.tracking_delivered_at && x.tracking_expected_at && String(x.tracking_expected_at).slice(0, 10) < X.hoje(); }
 function selo(x) {
   var g = GRUPO[x.operational_group] || [x.operational_group || 'Sem situação', ''];
+  if (TR.faturado(x) && !TR.naTransp(x) && x.operational_group !== 'without_tracking') g = x.operational_group === 'without_carrier' ? ['Faturado sem transportadora', ''] : GRUPO.invoiced;
   return '<span class="sl' + (g[1] ? '' : ' cz') + '"' + (g[1] ? ' style="background:var(--' + g[1] + '-s);color:var(--tx-' + g[1] + ')"' : '') + '>' + F.esc(g[0]) + '</span>';
 }
 function chave(x) { return x.order_number || ('v' + x.sale_number); }
@@ -187,8 +188,9 @@ function linha(x) {
   var ent = x.tracking_delivered_at, prev = x.tracking_expected_at;
   var dir = ent ? '<b>' + dm(ent) + '</b>entregue' : prev ? '<b' + (atrasada(x) ? ' class="atr"' : '') + '>' + dm(prev) + '</b>previsão' : x.invoice_date ? '<b>' + dm(x.invoice_date) + '</b>faturado' : x.order_date ? '<b>' + dm(x.order_date) + '</b>lançado' : '';
   // 3ª linha: antes de faturar, a etapa interna com a hora; depois, o último retorno da transportadora
-  var l3 = x.internal_stage && x.internal_stage !== 'invoiced' ? (ETAPA[x.internal_stage] || '') + (x.internal_stage_at ? ' · ' + X.dh(x.internal_stage_at) : '')
-    : rs + (x.tracking_last_movement_at ? (rs ? ' · ' : '') + X.dh(x.tracking_last_movement_at) : '');
+  var l3 = !TR.faturado(x) ? (ETAPA[x.internal_stage] || '') + (x.internal_stage_at ? ' · ' + X.dh(x.internal_stage_at) : '')
+    : x.tracking_shared && x.tracking_main_invoice_number && !rs ? 'Vai junto com a NF ' + Number(x.tracking_main_invoice_number)
+    : rs ? rs + (x.tracking_last_movement_at ? ' · ' + X.dh(x.tracking_last_movement_at) : '') : x.carrier_code ? 'Aguardando coleta' : '';
   var alertas = (x.operational_alerts || []).filter(function (a) { return a !== x.operational_group; }).map(function (a) { return '<span class="al">' + F.esc(ALERTA[a] || a) + '</span>'; }).join('');
   return '<div class="en"><div class="l" data-ab="' + F.esc(k) + '"><div class="c"><b>' + F.esc(x.customer_name || '—') + '</b>' +
     '<span>' + (x.order_number ? 'Pedido ' + F.esc(x.order_number) : 'Venda ' + F.esc(x.sale_number)) + (nf(x) ? ' · NF ' + F.esc(nf(x)) : '') + (tr ? ' · ' + F.esc(tr) : '') + '</span>' +
@@ -203,7 +205,8 @@ function detalhe(x, k) {
     '<div>Previsão<b' + (atrasada(x) ? ' class="atr"' : '') + '>' + dm(prev) + '</b></div>' +
     '<div>Entrega<b' + (ent ? ' class="ok"' : '') + '>' + dm(ent) + '</b></div></div>';
   var inf = [];
-  if (x.internal_stage) inf.push('Etapa <b>' + F.esc(ETAPA[x.internal_stage] || x.internal_stage) + '</b>' + (x.internal_stage_at ? ' em ' + X.dh(x.internal_stage_at) : ''));
+  if (x.internal_stage && !TR.faturado(x)) inf.push('Etapa <b>' + F.esc(ETAPA[x.internal_stage] || x.internal_stage) + '</b>' + (x.internal_stage_at ? ' em ' + X.dh(x.internal_stage_at) : ''));
+  else if (x.internal_stage === 'conferred' && x.internal_stage_at) inf.push('Conferido em ' + X.dh(x.internal_stage_at));
   if (col) inf.push('Coleta <b>' + dm(col) + '</b>');
   if (x.tracking_shared && x.tracking_main_invoice_number) inf.push('Vai junto com a <b>NF ' + F.esc(String(Number(x.tracking_main_invoice_number))) + '</b>');
   if (x.seller_commercial_name || x.seller_name) inf.push('Vendedor <b>' + F.esc(x.seller_commercial_name || x.seller_name) + '</b>');

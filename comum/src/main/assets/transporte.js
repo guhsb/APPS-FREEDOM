@@ -7,12 +7,17 @@
  * Quem vê tudo: guarda só os números de cada caixa (o site conta) e a lista vem do site.
  */
 (function () {
-  var MAX_LOCAL = 800, VELHO = 15 * 60000, TRAVA = 4 * 60000;
+  var MAX_LOCAL = 4000, VELHO = 15 * 60000, VELHO_GRANDE = 30 * 60000, GRANDE = 800, TRAVA = 8 * 60000;
   var CAMPOS = ['record_kind', 'order_number', 'sale_number', 'customer_name', 'invoice_number', 'invoice_date', 'order_date', 'carrier_code', 'carrier_name', 'internal_stage', 'internal_stage_at',
     'operational_group', 'operational_alerts', 'tracking_state', 'tracking_expected_at', 'tracking_delivered_at', 'tracking_collected_at', 'tracking_last_movement_at', 'tracking_shared',
     'tracking_main_invoice_number', 'seller_commercial_name', 'seller_name', 'network_name', 'customer_city', 'customer_uf', 'company_name'];
   function grupo(g) { return function (x) { return x.operational_group === g; }; }
-  function etapa(s) { return function (x) { return x.internal_stage === s; }; }
+  /** Já tem NF = está no faturamento, mesmo que o site ainda diga "Conferido" (ele só muda depois da validação fiscal). */
+  function faturado(x) { return !!(x.invoice_number || x.invoice_date); }
+  /** Já está com a transportadora (coletado em diante). */
+  var NA_TRANSP = ['in_transit', 'out_for_delivery', 'active_occurrence', 'overdue', 'stalled', 'delivered'];
+  function naTransp(x) { return NA_TRANSP.indexOf(x.operational_group) >= 0; }
+  function etapa(s) { return function (x) { return !faturado(x) && x.internal_stage === s; }; }
   /** Caixas do andamento: [id, rótulo, explicação, parâmetros do site, teste no aparelho]. Igual ao painel de rastreio. */
   var FLUXO = [
     ['1 · Pedido', 'violeta', [
@@ -22,7 +27,7 @@
       ['conf', 'Em conferência', 'conferindo no WMC', { stage: 'conference' }, etapa('conference')],
       ['confd', 'Conferido', 'aguardando faturar', { stage: 'conferred' }, etapa('conferred')]]],
     ['2 · Faturamento', 'laranja', [
-      ['fat', 'Faturado', 'aguardando coleta', { group: 'invoiced' }, grupo('invoiced')]]],
+      ['fat', 'Faturado', 'aguardando coleta', { group: 'invoiced' }, function (x) { return faturado(x) && !naTransp(x); }]]],
     ['3 · Transportadora', 'azul', [
       ['tran', 'Em trânsito', 'coletado, na estrada', { group: 'in_transit' }, grupo('in_transit')],
       ['saiu', 'Saiu p/ entrega', 'chega hoje/amanhã', { group: 'out_for_delivery' }, grupo('out_for_delivery')],
@@ -36,7 +41,7 @@
   ];
   var EXTRAS = [
     ['srast', 'Faturado sem rastreio', { group: 'without_tracking' }, grupo('without_tracking')],
-    ['stransp', 'Sem transportadora na NF', { group: 'without_carrier' }, grupo('without_carrier')],
+    ['stransp', 'Sem transportadora na NF', { group: 'without_carrier' }, function (x) { return faturado(x) && x.operational_group === 'without_carrier'; }],
     ['vinc', 'Pendência de vínculo', { group: 'pending_link' }, grupo('pending_link')]
   ];
   var TODAS = {};
@@ -115,7 +120,7 @@
     var pags = Math.ceil(total / 100), p = 1, ant = guardado(esc);
     function prox() {
       if (p >= pags) return fim();
-      p++; aviso(null, 'Buscando as entregas… ' + Math.min(p * 100, total) + ' de ' + total);
+      p++; aviso(ant && ant.modo === 'local' ? null : { modo: 'local', esc: esc, parcial: true, quando: new Date().toISOString(), itens: itens, total: total, cont: {} }, 'Buscando as entregas… ' + Math.min(p * 100, total) + ' de ' + total);
       return get(url(esc, {}, { pag: p, tam: 100 })).then(function (k) { itens = itens.concat((k.items || []).map(enxuto)); return prox(); });
     }
     function fim() {
@@ -145,7 +150,7 @@
       quem().then(function (q) {
         if (!q.mod) return;
         var b = guardado(q.esc);
-        if (b && (b.transp || '') === '' && Date.now() - new Date(b.quando).getTime() < VELHO) return;
+        if (b && (b.transp || '') === '' && Date.now() - new Date(b.quando).getTime() < (b.total > GRANDE ? VELHO_GRANDE : VELHO)) return;
         return atualizar({});
       }).catch(function () { });
     }
@@ -155,5 +160,5 @@
   // X.q do dash.js, para funcionar também na página de início (que não carrega o dash.js)
   var Dash0 = { q: function (o) { var p = []; Object.keys(o).forEach(function (k) { var v = o[k]; if (v == null || v === '') return; p.push(encodeURIComponent(k) + '=' + encodeURIComponent(v)); }); return p.length ? '?' + p.join('&') : ''; } };
 
-  window.TR = { FLUXO: FLUXO, CARTOES: CARTOES, EXTRAS: EXTRAS, TODAS: TODAS, get: get, quem: quem, url: url, guardado: guardado, atualizar: atualizar, fundo: fundo, chave: chave, ler: ler, gravar: gravar, VELHO: VELHO };
+  window.TR = { faturado: faturado, naTransp: naTransp, GRANDE: GRANDE, VELHO_GRANDE: VELHO_GRANDE, FLUXO: FLUXO, CARTOES: CARTOES, EXTRAS: EXTRAS, TODAS: TODAS, get: get, quem: quem, url: url, guardado: guardado, atualizar: atualizar, fundo: fundo, chave: chave, ler: ler, gravar: gravar, VELHO: VELHO };
 })();
