@@ -26,7 +26,7 @@ if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
 let janela = null, vApp = null, vSite = null, vPainel = null, tray = null;
 let vDash = null, dashAtual = null, vSino = null, sinoAberto = false, sinoX = -1, helpSub = 'inicio';
 const subs = {};   // página -> partes (abas) que ela tem
-const DASH = { comercial: 'dash-comercial.html', logistica: 'dash-logistica.html', financeiro: 'dash-financeiro.html', inadimplencia: 'dash-inadimplencia.html', separacao: 'dash-separacao.html', admin: 'admin.html' };
+const DASH = { comercial: 'dash-comercial.html', logistica: 'dash-logistica.html', financeiro: 'dash-financeiro.html', inadimplencia: 'dash-inadimplencia.html', separacao: 'dash-separacao.html', transporte: 'dash-transporte.html', admin: 'admin.html' };
 let aba = 'helpdesk', painelAtual = null, paginaApp = '', saindo = false, siteCarregado = false, ultimoLoginSite = 0;
 let monitor = null, timerPaineis = null;
 
@@ -84,7 +84,7 @@ function montarMenu() {
       { label: 'Painel', accelerator: 'Cmd+3', click: () => selecionar('painel') },
       { label: 'Comercial', accelerator: 'Cmd+4', click: () => selecionar('comercial') }, { label: 'Logística', accelerator: 'Cmd+5', click: () => selecionar('logistica') },
       { label: 'Administração', accelerator: 'Cmd+6', click: () => selecionar('admin') },
-      { label: 'Financeiro', accelerator: 'Cmd+7', click: () => selecionar('financeiro') }, { label: 'Inadimplência', accelerator: 'Cmd+8', click: () => selecionar('inadimplencia') }, { label: 'Separação de Pedidos', accelerator: 'Cmd+9', click: () => selecionar('separacao') }, { type: 'separator' },
+      { label: 'Financeiro', accelerator: 'Cmd+7', click: () => selecionar('financeiro') }, { label: 'Inadimplência', accelerator: 'Cmd+8', click: () => selecionar('inadimplencia') }, { label: 'Separação de Pedidos', accelerator: 'Cmd+9', click: () => selecionar('separacao') }, { label: 'Transporte', click: () => selecionar('transporte') }, { type: 'separator' },
       { label: 'Recarregar', accelerator: 'Cmd+R', click: () => { const v = vistaAtual(); if (v) v.webContents.reload(); } },
       { role: 'zoomIn', label: 'Aumentar' }, { role: 'zoomOut', label: 'Diminuir' }, { role: 'resetZoom', label: 'Tamanho normal' }] },
     { label: 'Janela', submenu: [{ role: 'minimize', label: 'Minimizar' }, { role: 'zoom', label: 'Zoom' }, { label: 'Fechar janela', accelerator: 'Cmd+W', click: () => janela && janela.hide() }] }
@@ -147,6 +147,7 @@ function abasDisponiveis() {
   if (Acesso.financeiro()) r.push('financeiro');
   if (Acesso.inadimplencia()) r.push('inadimplencia');
   if (Acesso.separacao()) r.push('separacao');
+  if (Acesso.transporte()) r.push('transporte');
   if (Acesso.admin()) r.push('admin');
   if (Paineis.paraAba().length > 0) r.push('painel');
   r.push('site');
@@ -180,7 +181,7 @@ function carregar(caminho) {
 function selecionar(nova) {
   if (!logado()) return carregar(null);
   const disp = abasDisponiveis();
-  if (disp.indexOf(nova) < 0) nova = ['helpdesk', 'comercial', 'logistica', 'separacao', 'financeiro', 'inadimplencia', 'painel', 'admin', 'site'].find(x => disp.indexOf(x) >= 0);
+  if (disp.indexOf(nova) < 0) nova = ['helpdesk', 'comercial', 'logistica', 'transporte', 'separacao', 'financeiro', 'inadimplencia', 'painel', 'admin', 'site'].find(x => disp.indexOf(x) >= 0);
   const trocou = aba !== nova;
   aba = nova;
   if (nova === 'site') garantirSite(null);
@@ -197,7 +198,7 @@ function selecionar(nova) {
 // ---------------- barras novas (topo, atalhos, sino) ----------------
 const acoesTela = {};
 function shellJson() {
-  const nomes = { helpdesk: 'Helpdesk', comercial: 'Comercial', logistica: 'Logística', financeiro: 'Financeiro', inadimplencia: 'Inadimplência', separacao: 'Separação', admin: 'Admin', painel: 'Painel', site: 'Site' };
+  const nomes = { helpdesk: 'Helpdesk', comercial: 'Comercial', logistica: 'Logística', financeiro: 'Financeiro', inadimplencia: 'Inadimplência', separacao: 'Separação', transporte: 'Transporte', admin: 'Admin', painel: 'Painel', site: 'Site' };
   const o = { logado: logado(), aba, abas: logado() ? abasDisponiveis().map(a => [a, nomes[a]]) : [], tema: temaClaro() ? 'claro' : 'escuro',
     naoLidos: aba === 'helpdesk' ? 0 : Helpdesk.naoVistos(), sino: sinoAberto, helpSub, helpdesk: Acesso.helpdesk(), email: Store.email() || '', nome: Acesso.nome() || '',
     paineis: Paineis.paraAba().map(p => ({ id: p.id, nome: p.nomeModulo })), painel: painelAtual };

@@ -394,6 +394,7 @@ namespace Freedom
         public static bool Financeiro() { var m = Modulos(); return m != null && m.Contains("finance"); }
         public static bool Inadimplencia() { var m = Modulos(); return m != null && m.Contains("delinquency"); }
         public static bool Separacao() { var m = Modulos(); return m != null && m.Contains("separation"); }
+        public static bool Transporte() { var m = Modulos(); return m != null && m.Contains("transport"); }
         /// <summary>Administração do site: só quem tem permissão de usuários, auditoria ou De/Para (enquanto não souber, não mostra).</summary>
         public static bool Admin()
         {

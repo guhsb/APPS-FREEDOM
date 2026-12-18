@@ -76,8 +76,9 @@ class Tela : Activity() {
         const val ABA_FINANCEIRO = "financeiro"
         const val ABA_INADIMPLENCIA = "inadimplencia"
         const val ABA_SEPARACAO = "separacao"
+        const val ABA_TRANSPORTE = "transporte"
         /** Telas completas (iguais ao site) de cada aba nova. */
-        private val DASH = mapOf(ABA_COMERCIAL to "dash-comercial.html", ABA_LOGISTICA to "dash-logistica.html", ABA_FINANCEIRO to "dash-financeiro.html", ABA_INADIMPLENCIA to "dash-inadimplencia.html", ABA_SEPARACAO to "dash-separacao.html", ABA_ADMIN to "admin.html")
+        private val DASH = mapOf(ABA_COMERCIAL to "dash-comercial.html", ABA_LOGISTICA to "dash-logistica.html", ABA_FINANCEIRO to "dash-financeiro.html", ABA_INADIMPLENCIA to "dash-inadimplencia.html", ABA_SEPARACAO to "dash-separacao.html", ABA_TRANSPORTE to "dash-transporte.html", ABA_ADMIN to "admin.html")
         private const val ASSET = "file:///android_asset/"
         private const val REQ_ARQUIVO = 31
         private const val REQ_ANEXO = 33
@@ -420,7 +421,7 @@ class Tela : Activity() {
         val o = JSONObject()
         val logado = Store.logado(this)
         val lista = org.json.JSONArray()
-        for (it in listOf(ABA_HELPDESK to "Helpdesk", ABA_COMERCIAL to "Comercial", ABA_LOGISTICA to "Logística", ABA_FINANCEIRO to "Financeiro", ABA_INADIMPLENCIA to "Inadimplência", ABA_SEPARACAO to "Separação", ABA_ADMIN to "Admin", ABA_PAINEL to "Painel", ABA_SITE to "Site"))
+        for (it in listOf(ABA_HELPDESK to "Helpdesk", ABA_COMERCIAL to "Comercial", ABA_LOGISTICA to "Logística", ABA_TRANSPORTE to "Transporte", ABA_FINANCEIRO to "Financeiro", ABA_INADIMPLENCIA to "Inadimplência", ABA_SEPARACAO to "Separação", ABA_ADMIN to "Admin", ABA_PAINEL to "Painel", ABA_SITE to "Site"))
             if (logado && abaDisponivel(it.first)) lista.put(org.json.JSONArray().put(it.first).put(it.second))
         o.put("logado", logado).put("aba", aba).put("abas", lista).put("tema", if (claro) "claro" else "escuro")
             .put("naoLidos", if (aba == ABA_HELPDESK) 0 else Helpdesk.naoVistos(this)).put("helpSub", helpSubAtual())
@@ -471,17 +472,18 @@ class Tela : Activity() {
         ABA_FINANCEIRO -> Acesso.financeiro(this)
         ABA_INADIMPLENCIA -> Acesso.inadimplencia(this)
         ABA_SEPARACAO -> Acesso.separacao(this)
+        ABA_TRANSPORTE -> Acesso.transporte(this)
         ABA_ADMIN -> Acesso.admin(this)
         else -> true
     }
 
     /** Mostra só as abas dos módulos que o login tem no site (Helpdesk e/ou o Painel deste app). */
     /** Tela inicial deste login: o Helpdesk, ou o primeiro módulo que ele tem (ex.: só Separação). O "voltar" termina aqui. */
-    private fun primeiraAba(): String = listOf(ABA_HELPDESK, ABA_COMERCIAL, ABA_LOGISTICA, ABA_SEPARACAO, ABA_FINANCEIRO, ABA_INADIMPLENCIA, ABA_PAINEL, ABA_ADMIN, ABA_SITE).first { abaDisponivel(it) }
+    private fun primeiraAba(): String = listOf(ABA_HELPDESK, ABA_COMERCIAL, ABA_LOGISTICA, ABA_TRANSPORTE, ABA_SEPARACAO, ABA_FINANCEIRO, ABA_INADIMPLENCIA, ABA_PAINEL, ABA_ADMIN, ABA_SITE).first { abaDisponivel(it) }
 
     private fun ajustarAbas() {
         for ((id, v) in itensAba) v.visibility = if (abaDisponivel(id)) View.VISIBLE else View.GONE
-        semBarra = listOf(ABA_HELPDESK, ABA_COMERCIAL, ABA_LOGISTICA, ABA_FINANCEIRO, ABA_INADIMPLENCIA, ABA_SEPARACAO, ABA_ADMIN, ABA_PAINEL).count { abaDisponivel(it) } <= 1
+        semBarra = listOf(ABA_HELPDESK, ABA_COMERCIAL, ABA_LOGISTICA, ABA_FINANCEIRO, ABA_INADIMPLENCIA, ABA_SEPARACAO, ABA_TRANSPORTE, ABA_ADMIN, ABA_PAINEL).count { abaDisponivel(it) } <= 1
         if (Store.logado(this)) { barraAbas.visibility = if (semBarra || tecladoAberto) View.GONE else View.VISIBLE; linhaAbas.visibility = if (semBarra) View.GONE else View.VISIBLE }
         if (Store.logado(this) && !abaDisponivel(aba)) {
             selecionar(primeiraAba())

@@ -215,6 +215,7 @@ const Acesso = {
   financeiro() { const m = this.modulos(); return !!m && m.indexOf('finance') >= 0; },
   inadimplencia() { const m = this.modulos(); return !!m && m.indexOf('delinquency') >= 0; },
   separacao() { const m = this.modulos(); return !!m && m.indexOf('separation') >= 0; },
+  transporte() { const m = this.modulos(); return !!m && m.indexOf('transport') >= 0; },
   /** Administração do site: só quem tem permissão de usuários, auditoria ou De/Para (enquanto não souber, não mostra). */
   admin() { if (this.P.getBool('hd_admin', false)) return true; const p = this.P.get('permissoes'); return Array.isArray(p) && p.some(x => x === 'users:manage' || x === 'audit:view' || x === 'firebird_mappings:view' || x === 'separacao:manage'); },
   perfil() { return this.P.getStr('perfil', ''); },

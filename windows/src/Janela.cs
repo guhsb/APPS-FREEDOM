@@ -63,7 +63,7 @@ namespace Freedom
         int sinoX = -1;   // centro do sino (na barra de cima), para a setinha da janelinha apontar para ele
         string helpSub = "inicio";
         readonly Dictionary<string, string> subs = new Dictionary<string, string>();   // página -> partes (abas) que ela tem
-        static readonly Dictionary<string, string> DASH = new Dictionary<string, string> { { "comercial", "dash-comercial.html" }, { "logistica", "dash-logistica.html" }, { "financeiro", "dash-financeiro.html" }, { "inadimplencia", "dash-inadimplencia.html" }, { "separacao", "dash-separacao.html" }, { "admin", "admin.html" } };
+        static readonly Dictionary<string, string> DASH = new Dictionary<string, string> { { "comercial", "dash-comercial.html" }, { "logistica", "dash-logistica.html" }, { "financeiro", "dash-financeiro.html" }, { "inadimplencia", "dash-inadimplencia.html" }, { "separacao", "dash-separacao.html" }, { "transporte", "dash-transporte.html" }, { "admin", "admin.html" } };
         Panel caixaPainel;
         FlowLayoutPanel chips;
         CoreWebView2Environment env;
@@ -310,6 +310,20 @@ namespace Freedom
                         g.DrawLines(pen, new[] { new PointF(14f, 9.5f), new PointF(18f, 9.5f), new PointF(21.5f, 13f), new PointF(21.5f, 16f), new PointF(14f, 16f) });
                         using (var fundo = new SolidBrush(BARRA)) foreach (var x in new[] { 7f, 17.5f }) { g.FillEllipse(fundo, x - 2.1f, 15.9f, 4.2f, 4.2f); g.DrawEllipse(pen, x - 2.1f, 15.9f, 4.2f, 4.2f); }
                     }
+                    else if (id == "transporte")
+                    {
+                        // marcador de mapa (onde está a entrega)
+                        using (var pino = new System.Drawing.Drawing2D.GraphicsPath())
+                        {
+                            pino.AddArc(5f, 2.5f, 14f, 14f, 150f, 240f);
+                            pino.AddLine(18.06f, 13f, 12f, 21.5f);
+                            pino.AddLine(12f, 21.5f, 5.94f, 13f);
+                            pino.CloseFigure();
+                            if (ativa) g.FillPath(leve, pino); g.DrawPath(pen, pino);
+                        }
+                        if (ativa) g.FillEllipse(cheio, 9.5f, 7f, 5f, 5f);
+                        g.DrawEllipse(pen, 9.5f, 7f, 5f, 5f);
+                    }
                     else if (id == "admin")
                     {
                         // pessoa com escudo
@@ -363,7 +377,7 @@ namespace Freedom
             nav.Width = 84;
             nav.BackColor = BARRA;
             nav.Paint += (s, e) => { using (var p = new Pen(LINHA)) e.Graphics.DrawLine(p, nav.Width - 1, 0, nav.Width - 1, nav.Height); };
-            var itens = new[] { new[] { "helpdesk", "helpdesk", "Helpdesk" }, new[] { "comercial", "comercial", "Comercial" }, new[] { "logistica", "logistica", "Logística" }, new[] { "financeiro", "financeiro", "Financeiro" }, new[] { "inadimplencia", "inadimplencia", "Inadimplência" }, new[] { "separacao", "separacao", "Separação" }, new[] { "admin", "admin", "Admin" }, new[] { "painel", "painel", "Painel" }, new[] { "site", "site", "Site" } };
+            var itens = new[] { new[] { "helpdesk", "helpdesk", "Helpdesk" }, new[] { "comercial", "comercial", "Comercial" }, new[] { "logistica", "logistica", "Logística" }, new[] { "transporte", "transporte", "Transporte" }, new[] { "financeiro", "financeiro", "Financeiro" }, new[] { "inadimplencia", "inadimplencia", "Inadimplência" }, new[] { "separacao", "separacao", "Separação" }, new[] { "admin", "admin", "Admin" }, new[] { "painel", "painel", "Painel" }, new[] { "site", "site", "Site" } };
             int y = 12;
             foreach (var it in itens)
             {
@@ -390,6 +404,7 @@ namespace Freedom
             if (id == "financeiro") return Acesso.Financeiro();
             if (id == "inadimplencia") return Acesso.Inadimplencia();
             if (id == "separacao") return Acesso.Separacao();
+            if (id == "transporte") return Acesso.Transporte();
             if (id == "admin") return Acesso.Admin();
             return true;
         }
@@ -409,7 +424,7 @@ namespace Freedom
                 kv.Value.Visible = v;
                 if (v) { kv.Value.Top = y; y += 72; }
             }
-            if (logado && !AbaDisponivel(aba)) Selecionar(new[] { "helpdesk", "comercial", "logistica", "separacao", "financeiro", "inadimplencia", "painel", "admin", "site" }.First(AbaDisponivel));
+            if (logado && !AbaDisponivel(aba)) Selecionar(new[] { "helpdesk", "comercial", "logistica", "transporte", "separacao", "financeiro", "inadimplencia", "painel", "admin", "site" }.First(AbaDisponivel));
             if (caixaPainel != null) MontarChips();
             AtualizarShell();
         }
@@ -496,7 +511,7 @@ namespace Freedom
             var o = new JSONObject();
             bool logado = Store.Logado();
             var lista = new JSONArray();
-            foreach (var it in new[] { new[] { "helpdesk", "Helpdesk" }, new[] { "comercial", "Comercial" }, new[] { "logistica", "Logística" }, new[] { "financeiro", "Financeiro" }, new[] { "inadimplencia", "Inadimplência" }, new[] { "separacao", "Separação" }, new[] { "admin", "Admin" }, new[] { "painel", "Painel" }, new[] { "site", "Site" } })
+            foreach (var it in new[] { new[] { "helpdesk", "Helpdesk" }, new[] { "comercial", "Comercial" }, new[] { "logistica", "Logística" }, new[] { "transporte", "Transporte" }, new[] { "financeiro", "Financeiro" }, new[] { "inadimplencia", "Inadimplência" }, new[] { "separacao", "Separação" }, new[] { "admin", "Admin" }, new[] { "painel", "Painel" }, new[] { "site", "Site" } })
                 if (logado && AbaDisponivel(it[0])) lista.Put(new JSONArray().Put(it[0]).Put(it[1]));
             o.Put("logado", logado).Put("aba", aba).Put("abas", lista).Put("tema", Claro ? "claro" : "escuro")
              .Put("naoLidos", aba == "helpdesk" ? 0 : Helpdesk.NaoVistos()).Put("sino", sinoAberto).Put("helpSub", helpSub)
@@ -816,7 +831,7 @@ namespace Freedom
         public void Selecionar(string nova)
         {
             if (webApp == null) { aba = nova; return; }
-            if (!AbaDisponivel(nova) && Store.Logado()) nova = new[] { "helpdesk", "comercial", "logistica", "separacao", "financeiro", "inadimplencia", "painel", "admin", "site" }.First(AbaDisponivel);
+            if (!AbaDisponivel(nova) && Store.Logado()) nova = new[] { "helpdesk", "comercial", "logistica", "transporte", "separacao", "financeiro", "inadimplencia", "painel", "admin", "site" }.First(AbaDisponivel);
             bool trocou = aba != nova;
             aba = nova;
             webApp.Visible = nova == "helpdesk" || !Store.Logado();

@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="stylesheet" href="base.css"><link rel="stylesheet" href="dash.css"><script>try{document.documentElement.setAttribute('data-tema',((window.App&&App.tema&&App.tema())||localStorage.getItem('tema'))==='escuro'?'escuro':'claro')}catch(e){document.documentElement.setAttribute('data-tema','claro')}</script>
+<style>
+.fx{display:grid;grid-template-columns:1fr 190px;gap:8px;margin:0 0 12px}
+@media (max-width:520px){.fx{grid-template-columns:1fr}}
+.fx input,.fx select{width:100%;box-sizing:border-box;border:1px solid var(--ln);background:var(--sf);color:var(--tx);border-radius:12px;padding:11px 12px;font:inherit;font-size:14px}
+.en{border-top:1px solid var(--ln)}.en:first-child{border-top:0}
+.en .l{display:flex;gap:10px;align-items:flex-start;padding:11px 0;cursor:pointer}
+.en .c{flex:1;min-width:0}.en .c b{display:block;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.en .c span{display:block;font-size:12px;color:var(--tx3);margin-top:2px}
+.en .v{text-align:right;white-space:nowrap;font-size:12px;color:var(--tx3)}.en .v b{display:block;font-size:13px;color:var(--tx)}
+.en .v b.atr{color:var(--tx-rosa)}
+.en .c span.sl,.en .c span.al{display:inline-block}
+.sl{display:inline-block;font-size:11.5px;font-weight:700;border-radius:99px;padding:2px 8px;margin-top:5px}
+.sl.cz{background:var(--sf3);color:var(--tx2)}
+.al{display:inline-block;font-size:11px;font-weight:600;border-radius:99px;padding:2px 7px;margin:5px 0 0 4px;background:var(--laranja-s);color:var(--tx-laranja)}
+.det{background:var(--sf2);border:1px solid var(--ln);border-radius:12px;padding:6px 12px 10px;margin:0 0 12px}
+.det .et{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:8px 0;border-bottom:1px solid var(--ln)}
+@media (max-width:440px){.det .et{grid-template-columns:repeat(2,1fr)}}
+.det .et div{font-size:11.5px;color:var(--tx3)}.det .et div b{display:block;font-size:13px;color:var(--tx)}
+.det .et div b.ok{color:var(--tx-verde)}.det .et div b.atr{color:var(--tx-rosa)}
+.det .inf{font-size:12.5px;color:var(--tx2);padding:8px 0;border-bottom:1px solid var(--ln);line-height:1.55}
+.det .inf b{color:var(--tx)}
+.hi{position:relative;padding:8px 0 8px 18px;font-size:13px}
+.hi:before{content:'';position:absolute;left:4px;top:13px;width:8px;height:8px;border-radius:50%;background:var(--ln2)}
+.hi:after{content:'';position:absolute;left:7.5px;top:23px;bottom:-9px;width:1px;background:var(--ln)}
+.hi:last-child:after{display:none}
+.hi.um:before{background:var(--azul)}.hi.oc:before{background:var(--rosa)}.hi.ent:before{background:var(--verde)}
+.hi small{display:block;font-size:11.5px;color:var(--tx3)}
+.hi.oc b{color:var(--tx-rosa)}
+</style>
+</head><body class="dash">
+<div class="topo">
+  <button class="bt voltar" id="btVoltar" aria-label="Voltar"></button>
+  <div class="tt"><h1>Transporte</h1><div class="st" id="sub">Carregando…</div></div>
+  <button class="bt" id="btAt" aria-label="Atualizar"></button>
+</div>
+<div id="aviso"></div>
+<div id="c"><div class="carregando"><i></i>Buscando as entregas…</div></div>
+<script src="base.js"></script>
+<script src="dash.js"></script>
+<script>
+var X = Dash, POR_PAG = 30;
+/** Mostrar: o que cada botão do topo pede ao site (igual ao seletor "Mostrar"/"Grupo principal" do site). */
+var VISOES = [
+  ['aberto', 'Em aberto', { show: 'open' }],
+  ['ocorrencia', 'Com ocorrência', { show: 'open', group: 'active_occurrence' }],
+  ['atrasada', 'Atrasadas', { show: 'open', group: 'overdue' }],
+  ['parada', 'Paradas', { show: 'open', group: 'stalled' }],
+  ['saiu', 'Saiu p/ entrega', { show: 'open', group: 'out_for_delivery' }],
+  ['entregue', 'Entregues', { show: 'delivered' }]
+];
+/** Situação do pedido (operational_group do site) → texto e cor do selo. */
+var GRUPO = {
+  active_occurrence: ['Com ocorrência', 'rosa'], overdue: ['Previsão ultrapassada', 'rosa'], stalled: ['Entrega parada', 'laranja'],
+  in_transit: ['Em transporte', 'azul'], out_for_delivery: ['Saiu para entrega', 'violeta'], delivered: ['Entregue', 'verde'],
+  without_tracking: ['Sem rastreio', ''], without_carrier: ['Sem transportadora', ''], pending_link: ['Pendência de vínculo', ''],
+  not_printed: ['Não impresso', ''], printed: ['Impresso', ''], separating: ['Em separação', ''], conference: ['Em conferência', ''],
+  conferred: ['Conferido', ''], invoiced: ['Faturado', 'azul'], outside_follow_up: ['Fora do acompanhamento', ''], pending_validation: ['Etapa não confirmada', '']
+};
+/** Último retorno da transportadora (tracking_state). */
+var RASTREIO = {
+  cte_authorized: 'CT-e autorizado', waiting_collection: 'Aguardando coleta', collected: 'Coletado', in_transit: 'Em trânsito', arrival_unit: 'Chegou à unidade',
+  departed_unit: 'Saiu da unidade', out_for_delivery: 'Saiu para entrega', delivered: 'Entregue', delivery_occurrence: 'Ocorrência na entrega', active_occurrence: 'Ocorrência ativa',
+  not_consulted: 'Ainda não consultada', not_found: 'Não localizada na transportadora', no_valid_result: 'Transportadora sem resposta válida', document_found: 'Documento localizado',
+  delayed: 'Atraso informado', stalled: 'Movimentação interrompida'
+};
+var ALERTA = { not_printed_1d: 'Não impresso há 1 dia', not_conferred_3d: 'Não conferido há 3 dias', separation_paused: 'Separação pausada', active_occurrence: 'Ocorrência ativa', overdue: 'Previsão ultrapassada', stalled: 'Parada há 3 dias' };
+
+var f = { v: X.lembrar('tr_visao') || 'aberto', busca: '', transp: X.lembrar('tr_transp') || '' };
+var escopo = null, transps = [], d = null, contagens = X.cache('tr_cont') || {}, ab = {}, det = {}, seq = 0, carregandoAgora = false, semDados = '';
+
+/** Busca no site; "dados ainda não publicados" e "sem acesso" viram mensagem clara (sem esperar as tentativas automáticas). */
+function get(caminho, _tent) {
+  return F.api('GET', caminho).then(function (r) {
+    if (r.status === 200 || r.status === 204) return r.json || {};
+    // o site às vezes responde 503 quando chegam várias consultas juntas: espera um pouco e tenta de novo (até 2 vezes)
+    if (r.status >= 502 && r.status <= 504 && (_tent || 0) < 2) return new Promise(function (ok) { setTimeout(ok, 1500 * ((_tent || 0) + 1)); }).then(function () { return get(caminho, (_tent || 0) + 1); });
+    var dt = r.json && r.json.detail, cod = dt && typeof dt === 'object' ? dt.code : '';
+    var e = new Error(cod === 'transport_data_not_published' ? 'O site ainda não liberou as entregas. Assim que os dados forem publicados, esta tela mostra tudo.' :
+      cod === 'transport_access_denied' ? 'Seu login não tem acesso às entregas.' : F.erroApi(r, 'Não consegui carregar as entregas'));
+    e.code = cod; e.status = r.status; throw e;
+  });
+}
+/** Quem vê tudo (diretoria/logística) ou só as suas (vendedor; gestor vê a equipe) — o site decide pelo login. */
+function acharEscopo() {
+  if (escopo) return Promise.resolve(escopo);
+  var g = X.lembrar('tr_escopo');
+  return get('/auth/me').then(function (me) {
+    var p = me.permissions || [];
+    escopo = p.indexOf('transport:view_all') >= 0 ? 'all' : 'own'; X.lembrar('tr_escopo', escopo); return escopo;
+  }).catch(function () { escopo = g || 'own'; return escopo; });
+}
+function visao(id) { for (var i = 0; i < VISOES.length; i++) if (VISOES[i][0] === id) return VISOES[i]; return VISOES[0]; }
+function url(id, pag, tam) {
+  var o = { scope: escopo, page: pag || 1, page_size: tam || POR_PAG, search: f.busca.trim(), carrier: f.transp }, p = visao(id)[2];
+  for (var k in p) o[k] = p[k];
+  return '/transport/tracking-records' + X.q(o);
+}
+function carregar(forcar) {
+  if (carregandoAgora && !forcar) return;
+  var meu = ++seq;
+  carregandoAgora = true; document.getElementById('btAt').classList.add('gira');
+  acharEscopo().then(function () {
+    if (meu !== seq) return;
+    var k = url(f.v, 1);
+    if (!d || d.k !== k) { var c = X.cache('tr|' + k); d = c && c.k === k ? c : null; ab = {}; X.manter(desenhar); }
+    var lento = setTimeout(function () { var s = document.getElementById('sub'); if (s && meu === seq) s.textContent = 'O site leva uns segundos…'; }, 2500);
+    return get(k).then(function (j) {
+      if (meu !== seq) return;
+      semDados = ''; d = { k: k, j: j, it: j.items || [], pag: 1, quando: new Date().toISOString() }; X.cache('tr|' + k, d);
+      document.getElementById('aviso').innerHTML = '';
+      (transps.length ? Promise.resolve() : get('/transport/filters').then(function (j) { transps = (j.carriers || []).map(function (c) { return [c.code, nomeTransp(c.name)]; }); X.manter(desenhar); }).catch(function () { }))
+        .then(function () { contar(meu); });
+    }).catch(function (e) {
+      if (meu !== seq) return;
+      if (e.code === 'transport_data_not_published' || e.code === 'transport_access_denied') { semDados = e.message; d = null; document.getElementById('aviso').innerHTML = ''; }
+      else document.getElementById('aviso').innerHTML = X.erro(e.message || 'Não consegui carregar');
+    }).then(function () { clearTimeout(lento); });
+  }).then(function () { if (meu !== seq) return; carregandoAgora = false; document.getElementById('btAt').classList.remove('gira'); X.manter(desenhar); });
+}
+/** Números dos botões do topo: pede só o total (1 linha) de cada um, um de cada vez, por trás (o site não gosta de várias juntas). */
+function contar(meu) {
+  var ck = '|' + f.transp + '|' + f.busca.trim();
+  if (d) contagens[f.v + ck] = d.j.total;
+  VISOES.filter(function (v) { return v[0] !== f.v && v[0] !== 'entregue'; }).reduce(function (fila, v) {
+    return fila.then(function () {
+      if (meu !== seq) return;
+      return get(url(v[0], 1, 1)).then(function (j) { if (meu !== seq) return; contagens[v[0] + ck] = j.total; X.cache('tr_cont', contagens); X.manter(desenhar); }).catch(function () { });
+    });
+  }, Promise.resolve());
+}
+function mais(b) {
+  if (!d) return; b.disabled = true; b.textContent = 'Carregando…';
+  var k0 = d.k;
+  get(url(f.v, d.pag + 1)).then(function (j) { if (!d || d.k !== k0) return; d.pag++; d.it = d.it.concat(j.items || []); }).catch(function (e) { F.toast(e.message); }).then(function () { X.manter(desenhar); });
+}
+function chave(x) { return x.order_number || ('v' + x.sale_number); }
+function abrir(k) {
+  ab[k] = !ab[k]; desenhar();
+  if (!ab[k] || det[k] || k.charAt(0) === 'v') return;
+  det[k] = 'c';
+  var r = {};
+  get('/transport/deliveries/' + encodeURIComponent(k)).catch(function () { return null; })
+    .then(function (p) { r.p = p; return get('/transport/deliveries/' + encodeURIComponent(k) + '/history').catch(function () { return null; }); })
+    .then(function (h) { det[k] = { p: r.p, h: h }; X.manter(desenhar); });
+}
+
+// ---------- textos ----------
+function nomeTransp(n) {
+  n = String(n || '').trim(); if (!n) return '';
+  var curto = { 'EXPRESS CARGAS, ENCOMENDAS E PASSAGENS LTDA': 'Express Cargas', 'O C T TRANSPORTES DE CARGA E LOGISTICA': 'OCT', 'TRANSPORTADORA MINUANO LTDA': 'Minuano', 'VIAÇÃO CRUZEIRO DO SUL LTDA': 'Cruzeiro do Sul', 'EXPRESSO SÃO MIGUEL': 'São Miguel', 'TRANSFACE': 'Transface', 'RODONAVES': 'Rodonaves', 'CORREIOS': 'Correios', 'CURITIBA E RMC': 'Curitiba e RMC' };
+  return curto[n] || (X.cap ? X.cap(n) : n);
+}
+function nf(x) { return x.invoice_number ? String(Number(x.invoice_number)) : ''; }
+function dm(s) { return s ? X.dm(String(s).slice(0, 10)) : '—'; }
+function atrasada(x) { return !x.tracking_delivered_at && x.tracking_expected_at && String(x.tracking_expected_at).slice(0, 10) < X.hoje(); }
+function selo(x) {
+  var g = GRUPO[x.operational_group] || [x.operational_group || 'Sem situação', ''];
+  return '<span class="sl' + (g[1] ? '' : ' cz') + '"' + (g[1] ? ' style="background:var(--' + g[1] + '-s);color:var(--tx-' + g[1] + ')"' : '') + '>' + F.esc(g[0]) + '</span>';
+}
+function linha(x) {
+  var k = chave(x), tr = nomeTransp(x.carrier_name), rs = x.tracking_state ? RASTREIO[x.tracking_state] || '' : '';
+  var ent = x.tracking_delivered_at, prev = x.tracking_expected_at;
+  var dir = ent ? '<b>' + dm(ent) + '</b>entregue' : prev ? '<b' + (atrasada(x) ? ' class="atr"' : '') + '>' + dm(prev) + '</b>previsão' : x.invoice_date ? '<b>' + dm(x.invoice_date) + '</b>faturado' : '';
+  var alertas = (x.operational_alerts || []).filter(function (a) { return a !== x.operational_group; }).map(function (a) { return '<span class="al">' + F.esc(ALERTA[a] || a) + '</span>'; }).join('');
+  return '<div class="en"><div class="l" data-ab="' + F.esc(k) + '"><div class="c"><b>' + F.esc(x.customer_name || '—') + '</b>' +
+    '<span>' + (x.order_number ? 'Pedido ' + F.esc(x.order_number) : 'Venda ' + F.esc(x.sale_number)) + (nf(x) ? ' · NF ' + F.esc(nf(x)) : '') + (tr ? ' · ' + F.esc(tr) : '') + '</span>' +
+    (rs || x.tracking_last_movement_at ? '<span>' + F.esc(rs) + (x.tracking_last_movement_at ? (rs ? ' · ' : '') + X.dh(x.tracking_last_movement_at) : '') + '</span>' : '') +
+    selo(x) + alertas + '</div><div class="v">' + dir + '</div></div>' + (ab[k] ? detalhe(x, k) : '') + '</div>';
+}
+function detalhe(x, k) {
+  var t = det[k], p = t && t !== 'c' ? t.p || {} : {}, docs = p.tracking_documents || [], doc = docs[0] || {};
+  var col = x.tracking_collected_at || doc.collected_at, ent = x.tracking_delivered_at || doc.delivered_at, prev = x.tracking_expected_at || doc.expected_at;
+  var h = '<div class="det"><div class="et">' +
+    '<div>Faturado<b>' + dm(x.invoice_date) + '</b></div>' +
+    '<div>Coleta<b>' + dm(col) + '</b></div>' +
+    '<div>Previsão<b' + (atrasada(x) ? ' class="atr"' : '') + '>' + dm(prev) + '</b></div>' +
+    '<div>Entrega<b' + (ent ? ' class="ok"' : '') + '>' + dm(ent) + '</b></div></div>';
+  var inf = [];
+  if (x.tracking_shared && x.tracking_main_invoice_number) inf.push('Vai junto com a <b>NF ' + F.esc(String(Number(x.tracking_main_invoice_number))) + '</b>');
+  if (x.seller_commercial_name || x.seller_name) inf.push('Vendedor <b>' + F.esc(x.seller_commercial_name || x.seller_name) + '</b>');
+  if (x.network_name) inf.push('Rede <b>' + F.esc(x.network_name) + '</b>');
+  if (x.customer_city) inf.push(F.esc(x.customer_city) + (x.customer_uf ? '/' + F.esc(x.customer_uf) : ''));
+  if (x.company_name) inf.push(F.esc(X.cap ? X.cap(x.company_name) : x.company_name));
+  if (doc.last_movement) inf.push('Último retorno: <b>' + F.esc(doc.last_movement) + '</b>');
+  if (inf.length) h += '<div class="inf">' + inf.join(' · ') + '</div>';
+  if (k.charAt(0) === 'v') h += '<div class="vazio2">Nota sem pedido: o histórico fica só no site.</div>';
+  else if (t === 'c') h += X.carregando('Buscando o histórico…');
+  else {
+    var hs = (t && t.h && t.h.items) || [];
+    if (!hs.length) h += '<div class="vazio2">A transportadora ainda não mandou movimentação.</div>';
+    else h += hs.slice().reverse().map(function (e, i) {
+      var cls = e.active || e.kind === 'occurrence' ? 'oc' : /entreg/i.test(e.description || '') && e.kind !== 'information' ? 'ent' : i === 0 ? 'um' : '';
+      return '<div class="hi ' + cls + '"><b>' + F.esc(e.description || '—') + '</b><small>' + X.dh(e.occurred_at) + (e.location ? ' · ' + F.esc(e.location) : '') + '</small></div>';
+    }).join('');
+  }
+  return h + '</div>';
+}
+
+function desenhar() {
+  var ck = '|' + f.transp + '|' + f.busca.trim();
+  var h = X.abas(VISOES.map(function (v) { var n = contagens[v[0] + ck]; return [v[0], v[1] + (n != null && v[0] !== 'entregue' ? '<small>' + X.int(n) + '</small>' : '')]; }), f.v, 'visao');
+  h += '<div class="fx"><input id="fBusca" type="search" placeholder="Pedido, NF ou cliente" value="' + F.esc(f.busca) + '">' +
+    '<select id="fTransp">' + X.opcoes(transps, f.transp, 'Todas as transportadoras') + '</select></div>';
+  var sub = document.getElementById('sub');
+  if (semDados) { sub.textContent = 'Acompanhamento de entregas'; document.getElementById('c').innerHTML = h + X.card('', '', '<div class="vazio2">' + F.esc(semDados) + '</div>'); return; }
+  if (!d) { sub.textContent = 'Carregando…'; document.getElementById('c').innerHTML = h + X.carregando('Buscando as entregas…'); return; }
+  var j = d.j, it = d.it, tot = F.n(j.total);
+  sub.textContent = (escopo === 'own' ? 'Suas entregas' : 'Todas as entregas') + ' · atualizado ' + X.dh(d.quando);
+  h += X.card('', '', !it.length ? '<div class="vazio2">Nenhuma entrega com esses filtros.</div>' : it.map(linha).join('') +
+    (it.length < tot ? '<button class="mais" id="btMais">Ver mais (' + X.int(tot - it.length) + ')</button>' : ''));
+  var c = document.getElementById('c'); c.innerHTML = h;
+}
+
+document.addEventListener('click', function (ev) {
+  var t = ev.target.closest ? ev.target.closest('[data-visao],[data-ab],#btMais') : null; if (!t) return;
+  if (t.id === 'btMais') { mais(t); return; }
+  if (t.hasAttribute('data-ab')) { abrir(t.getAttribute('data-ab')); return; }
+  f.v = t.getAttribute('data-visao'); X.lembrar('tr_visao', f.v); d = null; carregar(true);
+});
+var buscar = X.espera(function () { d = null; carregar(true); }, 600);
+document.addEventListener('input', function (ev) { if (ev.target.id === 'fBusca') { f.busca = ev.target.value; buscar(); } });
+document.addEventListener('change', function (ev) { if (ev.target.id === 'fTransp') { f.transp = ev.target.value; X.lembrar('tr_transp', f.transp); d = null; carregar(true); } });
+document.getElementById('btVoltar').innerHTML = F.ic('seta');
+document.getElementById('btAt').innerHTML = F.ic('atualizar');
+document.getElementById('btVoltar').onclick = function () { try { App.voltar(); } catch (e) { history.back(); } };
+document.getElementById('btAt').onclick = function () { det = {}; carregar(true); };
+window.temaMudou = function (t) { document.documentElement.setAttribute('data-tema', t); };
+F.topoSombra();
+desenhar(); carregar();
+</script>
+</body></html>
