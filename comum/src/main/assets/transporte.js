@@ -10,7 +10,8 @@
   var MAX_LOCAL = 4000, VELHO = 15 * 60000, VELHO_GRANDE = 30 * 60000, GRANDE = 800, TRAVA = 8 * 60000;
   var CAMPOS = ['record_kind', 'order_number', 'sale_number', 'customer_name', 'invoice_number', 'invoice_date', 'order_date', 'carrier_code', 'carrier_name', 'internal_stage', 'internal_stage_at',
     'operational_group', 'operational_alerts', 'tracking_state', 'tracking_expected_at', 'tracking_delivered_at', 'tracking_collected_at', 'tracking_last_movement_at', 'tracking_shared',
-    'tracking_main_invoice_number', 'seller_commercial_name', 'seller_name', 'network_name', 'customer_city', 'customer_uf', 'company_name'];
+    'tracking_main_invoice_number', 'seller_commercial_name', 'seller_name', 'network_name', 'customer_city', 'customer_uf', 'company_name',
+    'company', 'customer_code', 'network_code', 'state'];   // códigos usados pelos filtros
   function grupo(g) { return function (x) { return x.operational_group === g; }; }
   /** Já tem NF = está no faturamento, mesmo que o site ainda diga "Conferido" (ele só muda depois da validação fiscal). */
   function faturado(x) { return !!(x.invoice_number || x.invoice_date); }
@@ -44,6 +45,8 @@
     ['stransp', 'Sem transportadora na NF', { group: 'without_carrier' }, function (x) { return faturado(x) && x.operational_group === 'without_carrier'; }],
     ['vinc', 'Pendência de vínculo', { group: 'pending_link' }, grupo('pending_link')]
   ];
+  // guardado no formato antigo (sem os códigos dos filtros): apaga para liberar espaço
+  try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf('tr_dados|') === 0 || k === 'tr_transps') localStorage.removeItem(k); }); } catch (e) { }
   var TODAS = {};
   FLUXO.forEach(function (g) { g[2].forEach(function (b) { TODAS[b[0]] = { rot: b[1], p: b[3], t: b[4] }; }); });
   CARTOES.forEach(function (b) { TODAS[b[0]] = { rot: b[1], p: b[4], t: b[5] }; });
@@ -63,9 +66,11 @@
     return F.api('GET', caminho).then(function (r) {
       if (r.status === 200 || r.status === 204) return r.json || {};
       // o site às vezes responde 503 quando chegam várias consultas juntas: espera um pouco e tenta de novo (até 2 vezes)
-      if (r.status >= 502 && r.status <= 504 && (_tent || 0) < 2) return new Promise(function (ok) { setTimeout(ok, 1500 * ((_tent || 0) + 1)); }).then(function () { return get(caminho, (_tent || 0) + 1); });
+      // (transport_read_unavailable = "consulta temporariamente indisponível": também passa sozinho)
       var dt = r.json && r.json.detail, cod = dt && typeof dt === 'object' ? dt.code : '';
+      if (r.status >= 502 && r.status <= 504 && cod !== 'transport_data_not_published' && (_tent || 0) < 3) return new Promise(function (ok) { setTimeout(ok, 2000 * ((_tent || 0) + 1)); }).then(function () { return get(caminho, (_tent || 0) + 1); });
       var e = new Error(cod === 'transport_data_not_published' ? 'O site ainda não liberou as entregas. Assim que os dados forem publicados, esta tela mostra tudo.' :
+        cod === 'transport_read_unavailable' ? 'O site de entregas está ocupado agora. Tente de novo em alguns minutos.' :
         cod === 'transport_access_denied' ? 'Seu login não tem acesso às entregas.' : F.erroApi(r, 'Não consegui carregar as entregas'));
       e.code = cod; e.status = r.status; throw e;
     });
@@ -83,12 +88,13 @@
   function url(esc, p, o) {
     o = o || {};
     var q = { scope: esc, show: 'open', page: o.pag || 1, page_size: o.tam || 30, carrier: o.transp || '', search: o.busca || '' };
-    for (var k in p) q[k] = p[k];
+    for (var k in o.f || {}) q[k] = o.f[k];   // filtros da tela, já no formato do site
+    for (var k2 in p) q[k2] = p[k2];
     return '/transport/tracking-records' + Dash0.q(q);
   }
   function enxuto(x) { var o = {}; CAMPOS.forEach(function (c) { if (x[c] != null) o[c] = x[c]; }); return o; }
   /** Um guardado por login: quem entrar depois no mesmo aparelho não vê as entregas de quem saiu. */
-  function chave(esc) { return 'tr_dados|' + (email() || '?').toLowerCase() + '|' + esc; }
+  function chave(esc) { return 'tr_dados2|' + (email() || '?').toLowerCase() + '|' + esc; }
   function guardado(esc) { return ler(chave(esc)); }
 
   /**
@@ -152,13 +158,48 @@
         var b = guardado(q.esc);
         if (b && (b.transp || '') === '' && Date.now() - new Date(b.quando).getTime() < (b.total > GRANDE ? VELHO_GRANDE : VELHO)) return;
         return atualizar({});
+      }).then(function () {
+        // quem vê tudo: deixa pronta (1×/dia) a lista de vendedores de cada gestor, que o site leva minutos para montar
+        return quem().then(function (q) { if (q.esc !== 'all' || +localStorage.getItem('tr_trava')) return;
+          return filtros().then(function (d) { if ((d.managers || []).length > 1) return gestores(d.managers, q.esc); }); });
       }).catch(function () { });
     }
     setTimeout(passo, 15000);   // deixa a página de início carregar primeiro
     setInterval(passo, 5 * 60000);
   }
+  /** Listas dos filtros do site (transportadoras, empresas, redes, clientes, cidades, UFs, vendedores, gestores). Guardado 6 h por login. */
+  function filtros(forcar) {
+    var k = 'tr_filt|' + (email() || '?').toLowerCase(), g = ler(k);
+    if (g && !forcar && Date.now() - g.em < 6 * 3600000) return Promise.resolve(g.d);
+    return get('/transport/filters').then(function (d) { delete d.customers; gravar(k, { em: Date.now(), d: d }); return d; }, function (e) { if (g) return g.d; throw e; });
+  }
+  /**
+   * Gestor → vendedores. O pedido não diz o gestor, então pergunta ao site uma vez por dia (uma consulta por vez)
+   * quais vendedores aparecem em cada gestor. Resultado: { 'manager:X': ['VENDEDOR', …] }.
+   */
+  var gestBusca = null;
+  function gestores(lista, esc) {
+    var k = 'tr_gest|' + (email() || '?').toLowerCase(), g = ler(k);
+    if (g && Date.now() - g.em < 24 * 3600000) return Promise.resolve(g.d);
+    if (gestBusca) return gestBusca;
+    var mapa = {};
+    gestBusca = (lista || []).reduce(function (fila, m) {
+      return fila.then(function () {
+        var vs = {}, pag = 1;
+        function passo() {
+          return get(url(esc, { manager: m.code }, { pag: pag, tam: 100 })).then(function (j) {
+            (j.items || []).forEach(function (x) { if (x.seller_commercial_name) vs[x.seller_commercial_name] = 1; });
+            if (pag * 100 < F.n(j.total) && pag < 40) { pag++; return passo(); }
+          });
+        }
+        return passo().then(function () { mapa[m.code] = Object.keys(vs); });
+      });
+    }, Promise.resolve()).then(function () { gravar(k, { em: Date.now(), d: mapa }); gestBusca = null; return mapa; },
+      function (e) { gestBusca = null; if (g) return g.d; throw e; });
+    return gestBusca;
+  }
   // X.q do dash.js, para funcionar também na página de início (que não carrega o dash.js)
   var Dash0 = { q: function (o) { var p = []; Object.keys(o).forEach(function (k) { var v = o[k]; if (v == null || v === '') return; p.push(encodeURIComponent(k) + '=' + encodeURIComponent(v)); }); return p.length ? '?' + p.join('&') : ''; } };
 
-  window.TR = { faturado: faturado, naTransp: naTransp, GRANDE: GRANDE, VELHO_GRANDE: VELHO_GRANDE, FLUXO: FLUXO, CARTOES: CARTOES, EXTRAS: EXTRAS, TODAS: TODAS, get: get, quem: quem, url: url, guardado: guardado, atualizar: atualizar, fundo: fundo, chave: chave, ler: ler, gravar: gravar, VELHO: VELHO };
+  window.TR = { filtros: filtros, gestores: gestores, faturado: faturado, naTransp: naTransp, GRANDE: GRANDE, VELHO_GRANDE: VELHO_GRANDE, FLUXO: FLUXO, CARTOES: CARTOES, EXTRAS: EXTRAS, TODAS: TODAS, get: get, quem: quem, url: url, guardado: guardado, atualizar: atualizar, fundo: fundo, chave: chave, ler: ler, gravar: gravar, VELHO: VELHO };
 })();

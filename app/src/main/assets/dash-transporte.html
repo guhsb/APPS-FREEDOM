@@ -30,10 +30,42 @@
 .kt{background:var(--sf);border:1px solid var(--ln);border-left:4px solid var(--c);border-radius:14px;padding:10px 12px;cursor:pointer;box-shadow:var(--sombra)}
 .kt span{font-size:12.5px;color:var(--tx2)}.kt b{display:block;font-size:24px;letter-spacing:-.4px;margin:2px 0}.kt em{font-style:normal;font-size:11.5px;color:var(--tx3)}
 .kt.on{box-shadow:0 0 0 2px var(--tx)}
-/* ---- filtros e lista ---- */
-.fx{display:grid;grid-template-columns:1fr 190px;gap:8px;margin:0 0 12px}
-@media (max-width:520px){.fx{grid-template-columns:1fr}}
-.fx input,.fx select{width:100%;box-sizing:border-box;border:1px solid var(--ln);background:var(--sf);color:var(--tx);border-radius:12px;padding:11px 12px;font:inherit;font-size:14px}
+/* ---- filtros (igual ao painel de rastreio): abrem e fecham ---- */
+.fcard{background:var(--sf);border:1px solid var(--ln);border-radius:14px;padding:12px 14px;box-shadow:var(--sombra);margin:0 0 12px}
+.fhead{display:flex;align-items:center;gap:10px}
+.fhead .rotulo{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--tx3);margin:0}
+.fcont{font-size:12px;font-weight:700;color:var(--tx-azul);background:var(--azul-s);border-radius:99px;padding:2px 9px;white-space:nowrap}
+.fhead .busca{flex:1;min-width:0;max-width:560px;margin-left:4px;font:inherit;font-size:14px;color:var(--tx);background:var(--sf);border:1px solid var(--ln2);border-radius:8px;padding:8px 12px;height:38px;box-sizing:border-box}
+.recolher{margin-left:auto;border:1px solid var(--ln2);background:var(--sf);color:var(--tx);border-radius:8px;padding:6px 12px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
+.fgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px 14px;margin-top:14px}
+#filtros.fechado .fgrid{display:none}
+.fcp{display:flex;flex-direction:column;gap:6px;min-width:0}
+.fcp[hidden]{display:none}
+.fcp>span{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--tx3)}
+.fcp input[type=date]{width:100%;box-sizing:border-box;font:inherit;font-size:14px;color:var(--tx);background:var(--sf);border:1px solid var(--ln2);border-radius:8px;padding:6px 10px;height:38px}
+.fcp input[type=date].on{border-color:var(--azul);box-shadow:0 0 0 1px var(--azul)}
+.limpar{height:38px;border:0;border-radius:8px;background:var(--azul);color:#fff;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
+.ms{position:relative}
+.msb{width:100%;height:38px;text-align:left;font:inherit;font-size:14px;color:var(--tx);background:var(--sf);border:1px solid var(--ln2);border-radius:8px;padding:8px 10px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.msb.on{border-color:var(--azul);box-shadow:0 0 0 1px var(--azul)}
+.msb[aria-expanded="true"]{border-color:var(--tx);box-shadow:0 0 0 1px var(--tx)}
+.msp{position:absolute;z-index:30;top:calc(100% + 4px);left:0;min-width:100%;width:max-content;max-width:min(360px,92vw);box-sizing:border-box;background:var(--sf);border:1px solid var(--ln2);border-radius:10px;box-shadow:0 10px 28px rgba(15,27,61,.18);padding:10px}
+.msp>input{width:100%;box-sizing:border-box;font:inherit;margin-bottom:6px;padding:8px 10px;font-size:14px;border-radius:8px;border:1px solid var(--ln2);background:var(--sf);color:var(--tx)}
+.msl{max-height:300px;overflow:auto;overscroll-behavior:contain}
+.msl label{display:flex;gap:10px;align-items:center;padding:8px 6px;border-radius:6px;font-size:14px;cursor:pointer}
+.msl label:hover{background:var(--sf2)}.msl input{width:16px;height:16px;margin:0;flex:0 0 16px}
+.msl label.todos{border-bottom:1px solid var(--ln);border-radius:0;margin-bottom:4px}
+.msl em{margin-left:auto;padding-left:10px;color:var(--tx3);font-style:normal;font-size:12px;font-variant-numeric:tabular-nums}
+.msl .vz{color:var(--tx3);font-size:13px;padding:8px}
+.msp .fch{display:none}
+@media (max-width:700px){
+  .fhead{flex-wrap:wrap}.fhead .busca{order:5;flex-basis:100%;max-width:none;margin:10px 0 0}
+  .fgrid{grid-template-columns:1fr 1fr;gap:10px}
+  /* no celular a lista abre embaixo, ocupando a largura da tela */
+  .msp{position:fixed;left:10px;right:10px;bottom:10px;top:auto;width:auto;max-width:none;min-width:0;z-index:60;box-shadow:0 -6px 30px rgba(15,27,61,.25)}
+  .msl{max-height:52vh}
+  .msp .fch{display:block;width:100%;margin-top:8px;height:40px;border:0;border-radius:8px;background:var(--azul);color:#fff;font:inherit;font-weight:700}
+}
 .en{border-top:1px solid var(--ln)}.en:first-child{border-top:0}
 .en .l{display:flex;gap:10px;align-items:flex-start;padding:11px 0;cursor:pointer}
 .en .c{flex:1;min-width:0}.en .c b{display:block;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -67,6 +99,7 @@
   <button class="bt" id="btAt" aria-label="Atualizar"></button>
 </div>
 <div id="aviso"></div>
+<div class="fcard" id="filtros"></div>
 <div id="c" data-solto><div class="carregando"><i></i>Buscando as entregas…</div></div>
 <script src="base.js"></script>
 <script src="dash.js"></script>
@@ -89,15 +122,27 @@ var RASTREIO = {
 };
 var ALERTA = { not_printed_1d: 'Não impresso há 1 dia', not_conferred_3d: 'Não conferido há 3 dias', separation_paused: 'Separação pausada', active_occurrence: 'Ocorrência ativa', overdue: 'Previsão ultrapassada', stalled: 'Parada há 3 dias' };
 
-var f = { v: X.lembrar('tr_v') || 'aberto', busca: '', transp: X.lembrar('tr_transp') || '' };
+var FISCAL = { eligible: 'Elegível', pending_validation: 'Pendente (validação fiscal)', conflict: 'Conflito', excluded: 'Excluída' };
+var f = { v: X.lembrar('tr_v') || 'aberto', busca: '', sel: {}, ini: '', fim: '' };
 if (!TODAS[f.v]) f.v = 'aberto';
-var esc = null, transps = TR.ler('tr_transps') || [], carregandoAgora = false, semDados = '';
+try { var fg = JSON.parse(X.lembrar('tr_filtros') || '{}'); f.sel = fg.sel || {}; f.ini = fg.ini || ''; f.fim = fg.fim || ''; } catch (e) { }
+var esc = null, carregandoAgora = false, semDados = '';
+var listas = null, mapaGest = null, gestErro = '', entCont = {};
 /** base = o que está guardado no aparelho (TR): modo "local" (todas as entregas do vendedor) ou "site" (só os números). */
 var base = null, lista = null, mostrar = POR_PAG, ab = {}, det = {}, prog = '';
 
-function pegarTransps() {
-  if (transps.length) return Promise.resolve();
-  return TR.get('/transport/filters').then(function (j) { transps = (j.carriers || []).map(function (c) { return [c.code, nomeTransp(c.name)]; }); TR.gravar('tr_transps', transps); X.manter(desenhar); }).catch(function () { });
+/** Listas do site para os filtros (gestores principalmente; o resto sai das próprias entregas). */
+function pegarListas() {
+  return TR.filtros().then(function (d) { listas = d; if (sel('gest').length) pegarGestores(); X.manter(desenhar); }).catch(function () { });
+}
+/** Gestor → vendedores: o site leva 1–2 min na 1ª vez do dia; depois fica guardado. */
+function pegarGestores() {
+  if (mapaGest || !listas || !esc) return;
+  var ms = listas.managers || [];
+  if (ms.length <= 1) { mapaGest = {}; return; }
+  gestErro = '';
+  TR.gestores(ms, esc).then(function (m) { mapaGest = m; lista = null; entCont = {}; X.manter(desenhar); listaAberta(); },
+    function (e) { gestErro = e.message || 'Não consegui buscar os gestores no site.'; X.manter(desenhar); listaAberta(); });
 }
 /** Pega o que está guardado (a página de início atualiza por trás) e só busca no site se estiver velho ou se pedir. */
 function carregar(forcar) {
@@ -105,39 +150,40 @@ function carregar(forcar) {
   TR.quem().then(function (q) {
     esc = q.esc;
     var g = TR.guardado(esc);
-    if (g && (g.modo === 'local' || (g.transp || '') === f.transp)) { base = g; X.manter(desenhar); }
+    if (g && (g.modo === 'local' || !g.transp)) { base = g; X.manter(desenhar); }
     var velho = !base || base.parcial || Date.now() - new Date(base.quando).getTime() > (base.total > TR.GRANDE ? TR.VELHO_GRANDE : TR.VELHO);
-    if (!forcar && !velho) return pegarTransps();
+    if (!forcar && !velho) return pegarListas();
+    if (!listas) pegarListas();   // listas dos filtros já no começo (1 consulta, guardada 6 h)
     carregandoAgora = true; document.getElementById('btAt').classList.add('gira');
     var lento = setTimeout(function () { if (!base) { prog = 'O site leva uns segundos…'; X.manter(desenhar); } }, 2500);
-    return TR.atualizar({ forcar: true, transp: f.transp, aviso: function (b, txt) { if (b) base = b; prog = txt; X.manter(desenhar); } })
-      .then(function () { semDados = ''; document.getElementById('aviso').innerHTML = ''; lista = null; },
+    return TR.atualizar({ forcar: true, aviso: function (b, txt) { if (b) base = b; prog = txt; X.manter(desenhar); } })
+      .then(function () { semDados = ''; document.getElementById('aviso').innerHTML = ''; lista = null; entCont = {}; },
         function (e) {
           // sem dados no site agora: quem já tem a última atualização guardada continua vendo, com o aviso em cima
           if (e.code === 'transport_data_not_published' && base) document.getElementById('aviso').innerHTML = X.erro('O site está sem os dados de entrega neste momento. Mostrando a última atualização (' + X.dh(base.quando) + ').');
           else if (e.code === 'transport_data_not_published' || e.code === 'transport_access_denied') { semDados = e.message; base = null; document.getElementById('aviso').innerHTML = ''; }
           else document.getElementById('aviso').innerHTML = X.erro(e.message || 'Não consegui carregar');
         })
-      .then(function () { clearTimeout(lento); return pegarTransps(); });
+      .then(function () { clearTimeout(lento); return pegarListas(); });
   }).then(function () { prog = ''; carregandoAgora = false; document.getElementById('btAt').classList.remove('gira'); X.manter(desenhar); });
 }
 /** A página de início (ou outra janela) atualizou os dados: redesenha com o novo. */
 function conferirGuardado() {
   if (!esc || carregandoAgora) return;
   var g = TR.guardado(esc);
-  if (g && (!base || g.quando !== base.quando || JSON.stringify(g.cont) !== JSON.stringify(base.cont)) && (g.modo === 'local' || (g.transp || '') === f.transp)) { base = g; lista = null; X.manter(desenhar); }
+  if (g && (!base || g.quando !== base.quando || JSON.stringify(g.cont) !== JSON.stringify(base.cont)) && (g.modo === 'local' || !g.transp)) { base = g; lista = null; entCont = {}; X.manter(desenhar); }
 }
-window.addEventListener('storage', function (ev) { if (ev.key && ev.key.indexOf('tr_dados|') === 0) conferirGuardado(); });
+window.addEventListener('storage', function (ev) { if (ev.key && ev.key.indexOf('tr_dados2|') === 0) conferirGuardado(); });
 setInterval(conferirGuardado, 20000);
 setInterval(function () { if (document.visibilityState !== 'hidden') carregar(false); }, 5 * 60000);
 
 /** Lista vinda do site (modo site, ou "Entregue" em qualquer modo). */
-function chaveLista() { return TR.url(esc, TODAS[f.v].p, { tam: POR_PAG, transp: f.transp, busca: f.busca.trim() }); }
+function chaveLista() { return TR.url(esc, TODAS[f.v].p, { tam: POR_PAG, busca: f.busca.trim(), f: paramsSite() }); }
 function carregarLista(mais) {
   var k = chaveLista();
   if (!mais) { var c = TR.ler('tr_l|' + k); lista = c && c.k === k ? c : { k: k, it: null, pag: 1, total: 0 }; }
   var k0 = lista.k, pag = mais ? lista.pag + 1 : 1;
-  return TR.get(TR.url(esc, TODAS[f.v].p, { pag: pag, tam: POR_PAG, transp: f.transp, busca: f.busca.trim() })).then(function (j) {
+  return TR.get(TR.url(esc, TODAS[f.v].p, { pag: pag, tam: POR_PAG, busca: f.busca.trim(), f: paramsSite() })).then(function (j) {
     if (!lista || lista.k !== k0) return;
     if (mais) { lista.pag++; lista.it = lista.it.concat(j.items || []); }
     else { lista.it = j.items || []; lista.total = F.n(j.total); lista.pag = 1; lista.erro = ''; TR.gravar('tr_l|' + k, { k: k, it: lista.it, pag: 1, total: lista.total }); }
@@ -153,16 +199,68 @@ function abrir(k) {
 }
 
 // ---------- contas no aparelho ----------
-function bate(x) {
-  if (f.transp && String(x.carrier_code || '') !== String(f.transp)) return false;
-  var b = f.busca.trim().toLowerCase(); if (!b) return true;
-  return [x.customer_name, x.order_number, x.sale_number, x.invoice_number ? String(Number(x.invoice_number)) : '', x.customer_city, x.network_name].some(function (v) { return v && String(v).toLowerCase().indexOf(b) >= 0; });
+// ---------- filtros (iguais aos do site; contas feitas no aparelho) ----------
+/** Situação da entrega, igual ao selo da lista. */
+function situ(x) {
+  if (TR.faturado(x) && !TR.naTransp(x) && x.operational_group !== 'without_tracking') return x.operational_group === 'without_carrier' ? 'without_carrier' : 'invoiced';
+  return x.operational_group || '';
+}
+/** k, rótulo, plural, parâmetro do site, valor(es) do pedido, nome mostrado. */
+var FILTROS = [
+  { k: 'gest', rot: 'Gestor', pl: 'gestores', site: 'manager', nome: function (c) { return String(c).replace(/^manager:/, ''); } },
+  { k: 'vend', rot: 'Vendedor', pl: 'vendedores', site: 'seller', val: function (x) { return x.seller_commercial_name ? 'seller:' + x.seller_commercial_name : ''; }, nome: function (c) { return String(c).replace(/^seller:/, ''); } },
+  { k: 'rede', rot: 'Rede', pl: 'redes', site: 'network', val: function (x) { return x.network_code; }, nome: function (c, x) { return x && x.network_name || c; } },
+  { k: 'cli', rot: 'Cliente', pl: 'clientes', site: 'customer', val: function (x) { return x.customer_code; }, nome: function (c, x) { return x && x.customer_name || c; } },
+  { k: 'cid', rot: 'Cidade', pl: 'cidades', site: 'city', val: function (x) { return x.customer_city; }, nome: function (c, x) { return c + (x && x.customer_uf ? '/' + x.customer_uf : ''); } },
+  { k: 'uf', rot: 'UF', pl: 'UFs', site: 'uf', val: function (x) { return x.customer_uf; } },
+  { k: 'tr', rot: 'Transportadora', pl: 'transportadoras', site: 'carrier', val: function (x) { return x.carrier_code || '__missing__'; }, nome: function (c, x) { return c === '__missing__' ? 'Não informada' : nomeTransp(x && x.carrier_name) || c; } },
+  { k: 'sit', rot: 'Situação da entrega', pl: 'situações', val: situ, nome: function (c) { return (GRUPO[c] || [c])[0]; } },
+  { k: 'ras', rot: 'Rastreamento', pl: 'situações', site: 'tracking_state', val: function (x) { return x.tracking_state; }, nome: function (c) { return c === 'not_applicable' ? 'Ainda não faturado' : RASTREIO[c] || c; } },
+  { k: 'al', rot: 'Alerta', pl: 'alertas', site: 'alert', val: function (x) { return x.operational_alerts; }, nome: function (c) { return ALERTA[c] || c; } },
+  { k: 'fis', rot: 'Situação fiscal', pl: 'situações', site: 'state', val: function (x) { return x.state; }, nome: function (c) { return FISCAL[c] || c; } },
+  { k: 'emp', rot: 'Empresa / Filial', pl: 'empresas', site: 'company', val: function (x) { return x.company; }, nome: function (c, x) { return x && x.company_name || c; } }
+];
+var FK = {}; FILTROS.forEach(function (d) { FK[d.k] = d; });
+function sel(k) { return f.sel[k] || []; }
+function valores(d, x) { return [].concat(d.val(x) || []).filter(function (v) { return v !== '' && v != null; }).map(String); }
+/** Vendedores dos gestores marcados (null = ainda buscando no site). */
+function vendDosGestores() {
+  if (!mapaGest) return null;
+  var o = {}; sel('gest').forEach(function (m) { (mapaGest[m] || []).forEach(function (v) { o[v] = 1; }); }); return o;
+}
+function semAcento(t) { t = String(t || '').toLowerCase(); try { t = t.normalize('NFD').replace(/[\u0300-\u036f]/g, ''); } catch (e) { } return t; }
+/** O pedido passa nos filtros? ignora = filtro que não conta (para mostrar as opções dele). */
+function bate(x, ignora) {
+  if (f.ini || f.fim) { var d = String(x.order_date || x.invoice_date || '').slice(0, 10); if (!d || (f.ini && d < f.ini) || (f.fim && d > f.fim)) return false; }
+  for (var i = 0; i < FILTROS.length; i++) {
+    var fd = FILTROS[i], s = sel(fd.k); if (!s.length || fd.k === ignora) continue;
+    if (fd.k === 'gest') { var vs = vendDosGestores(); if (vs && !vs[x.seller_commercial_name]) return false; continue; }
+    var vx = valores(fd, x); if (!vx.some(function (v) { return s.indexOf(v) >= 0; })) return false;
+  }
+  var b = semAcento(f.busca.trim()); if (!b) return true;
+  return [x.customer_name, x.order_number, x.sale_number, x.invoice_number ? String(Number(x.invoice_number)) : '', x.customer_city, x.network_name, x.seller_commercial_name].some(function (v) { return v && semAcento(v).indexOf(b) >= 0; });
+}
+/** Os mesmos filtros no formato do site (para a lista de Entregues, que vem do site). */
+function paramsSite() {
+  var p = {};
+  FILTROS.forEach(function (d) { if (d.site && sel(d.k).length) p[d.site] = sel(d.k).join(','); });
+  if (f.ini) p.date_from = f.ini; if (f.fim) p.date_to = f.fim;
+  return p;
+}
+function qtdFiltros() { var n = (f.ini ? 1 : 0) + (f.fim ? 1 : 0) + (f.busca.trim() ? 1 : 0); FILTROS.forEach(function (d) { n += sel(d.k).length; }); return n; }
+/** Entregues com os filtros: o site conta (o aparelho só guarda os em aberto). */
+function contaEnt() {
+  var p = paramsSite(), busca = f.busca.trim();
+  if (!Object.keys(p).length && !busca) return base.cont ? base.cont.ent : null;
+  var k = TR.url(esc, { show: 'delivered' }, { tam: 1, busca: busca, f: p });
+  if (!(k in entCont)) { entCont[k] = null; TR.get(k).then(function (j) { entCont[k] = F.n(j.total); }, function () { delete entCont[k]; }).then(function () { X.manter(desenhar); }); }
+  return entCont[k];
 }
 function numero(id) {
   if (!base) return null;
   var c = base.cont || {};
   if (base.modo === 'local') {
-    if (id === 'ent') return c.ent;
+    if (id === 'ent') return contaEnt();
     var t = TODAS[id].t, n = 0; base.itens.forEach(function (x) { if (t(x) && bate(x)) n++; }); return n;
   }
   return c[id];
@@ -231,6 +329,7 @@ function num(id) { var n = numero(id); return n == null ? '…' : X.int(n); }
 
 function desenhar() {
   var sub = document.getElementById('sub'), h = '';
+  rotulos();
   if (semDados) { sub.textContent = 'Acompanhamento de entregas'; document.getElementById('c').innerHTML = X.card('', '', '<div class="vazio2">' + F.esc(semDados) + '</div>'); return; }
   if (!base) { sub.textContent = 'Carregando…'; document.getElementById('c').innerHTML = X.carregando(prog || 'Buscando as entregas…'); return; }
   sub.textContent = (esc === 'own' ? 'Suas entregas' : 'Todas as entregas') + ' · atualizado ' + X.dh(base.quando);
@@ -244,8 +343,7 @@ function desenhar() {
   h += X.card('', '', '<div class="and"><p class="rt">Andamento dos pedidos · ' + num('aberto') + ' em aberto</p><div class="flx">' + fl + '</div>' + (ext ? '<div class="ext">' + ext + '</div>' : '') + '</div>');
   h += '<div class="k4t">' + CARTOES.map(function (b) { return '<div class="kt' + (f.v === b[0] ? ' on' : '') + '" data-v="' + b[0] + '" style="--c:var(--' + b[3] + ')"><span>' + b[1] + '</span><b>' + num(b[0]) + '</b><em>' + b[2] + '</em></div>'; }).join('') + '</div>';
   if (prog) h += '<div class="prog">' + F.esc(prog) + '</div>';
-  h += '<div class="fx"><input id="fBusca" type="search" placeholder="Pedido, NF, cliente ou cidade" value="' + F.esc(f.busca) + '">' +
-    '<select id="fTransp">' + X.opcoes(transps, f.transp, 'Todas as transportadoras') + '</select></div>';
+  if (sel('gest').length && !mapaGest) h += '<div class="prog">' + F.esc(gestErro || 'Buscando no site os vendedores de cada gestor (1–2 min, só na 1ª vez do dia)… Por enquanto mostrando sem o filtro de gestor.') + '</div>';
   // lista
   var titulo = TODAS[f.v].rot, corpo;
   if (base.modo === 'local' && f.v !== 'ent') {
@@ -274,13 +372,107 @@ document.addEventListener('click', function (ev) {
 });
 var buscar = X.espera(function () { mostrar = POR_PAG; ab = {}; X.manter(desenhar); }, 400);
 document.addEventListener('input', function (ev) { if (ev.target.id === 'fBusca') { f.busca = ev.target.value; buscar(); } });
-document.addEventListener('change', function (ev) {
-  if (ev.target.id === 'fTransp') { f.transp = ev.target.value; X.lembrar('tr_transp', f.transp); mostrar = POR_PAG; ab = {}; lista = null; if (base && base.modo === 'local') X.manter(desenhar); else carregar(true); }
-});
+
+// ---------- quadro de filtros (listas com pesquisa e "Selecionar todos", como no painel de rastreio) ----------
+function guardarFiltros() { X.lembrar('tr_filtros', JSON.stringify({ sel: f.sel, ini: f.ini, fim: f.fim })); }
+function mudouFiltro() { guardarFiltros(); mostrar = POR_PAG; ab = {}; lista = null; X.manter(desenhar); }
+function montarFiltros() {
+  var el = document.getElementById('filtros');
+  el.innerHTML = '<div class="fhead"><p class="rotulo">Filtros</p><span class="fcont" id="fcont" hidden></span>' +
+    '<input id="fBusca" class="busca" type="search" placeholder="🔎 Buscar cliente, pedido, NF, cidade ou vendedor" aria-label="Buscar">' +
+    '<button class="recolher" id="recolher" type="button"></button></div><div class="fgrid">' +
+    '<label class="fcp"><span>Lançado de</span><input id="fIni" type="date"></label><label class="fcp"><span>Até</span><input id="fFim" type="date"></label>' +
+    FILTROS.map(function (d) { return '<div class="fcp" data-cp="' + d.k + '"><span>' + d.rot + '</span><div class="ms" data-k="' + d.k + '">' +
+      '<button type="button" class="msb" aria-expanded="false" aria-label="' + d.rot + '"></button>' +
+      '<div class="msp" hidden><input type="search" placeholder="Pesquisar ' + d.rot.toLowerCase() + '"><div class="msl"></div><button type="button" class="fch">Pronto</button></div></div></div>'; }).join('') +
+    '<div class="fcp"><span>&nbsp;</span><button class="limpar" id="limpar" type="button">Limpar filtros</button></div></div>';
+  var fi = document.getElementById('fIni'), ff = document.getElementById('fFim');
+  fi.value = f.ini; ff.value = f.fim;
+  fi.onchange = function () { f.ini = fi.value || ''; mudouFiltro(); };
+  ff.onchange = function () { f.fim = ff.value || ''; mudouFiltro(); };
+  document.getElementById('limpar').onclick = function () {
+    f.sel = {}; f.ini = f.fim = f.busca = ''; fi.value = ff.value = ''; document.getElementById('fBusca').value = ''; fecharMs(); mudouFiltro();
+  };
+  document.getElementById('recolher').onclick = function () { var fe = !el.classList.contains('fechado'); recolher(fe); X.lembrar('tr_filtros_vis', fe ? 'fechado' : 'aberto'); };
+  var vis = X.lembrar('tr_filtros_vis');
+  recolher(vis ? vis === 'fechado' : matchMedia('(max-width:700px)').matches);   // padrão: aberto no PC, recolhido no celular
+  [].forEach.call(el.querySelectorAll('.ms'), function (m) {
+    var p = m.querySelector('.msp'), b = m.querySelector('.msb');
+    b.onclick = function () { var abrir = p.hidden; fecharMs(); if (!abrir) return;
+      p.hidden = false; b.setAttribute('aria-expanded', 'true'); p.querySelector('input').value = '';
+      if (m.getAttribute('data-k') === 'gest') pegarGestores();
+      listaMs(m); if (innerWidth > 700) p.querySelector('input').focus(); };
+    p.querySelector('input').oninput = function () { listaMs(m); };
+    p.querySelector('.fch').onclick = fecharMs;
+  });
+}
+function recolher(fechar) {
+  var el = document.getElementById('filtros'), b = document.getElementById('recolher');
+  el.classList.toggle('fechado', fechar); b.textContent = fechar ? '▼ Mostrar filtros' : '▲ Recolher filtros'; b.setAttribute('aria-expanded', String(!fechar));
+}
+function fecharMs() { [].forEach.call(document.querySelectorAll('.ms'), function (m) { m.querySelector('.msp').hidden = true; m.querySelector('.msb').setAttribute('aria-expanded', 'false'); }); }
+function listaAberta() { var m = document.querySelector('.msb[aria-expanded="true"]'); if (m) listaMs(m.parentNode); }
+/** Opções de um filtro com a quantidade de pedidos (contando os outros filtros já marcados). */
+function opcoes(d) {
+  var m = {}, nomes = {};
+  if (d.k === 'gest') {
+    var ms = (listas && listas.managers) || [];
+    ms.forEach(function (g) { m[g.code] = 0; nomes[g.code] = d.nome(g.code); });
+    if (mapaGest && base && base.itens) {
+      var dono = {}; Object.keys(mapaGest).forEach(function (g) { mapaGest[g].forEach(function (v) { (dono[v] = dono[v] || []).push(g); }); });
+      base.itens.forEach(function (x) { if (bate(x, 'gest')) (dono[x.seller_commercial_name] || []).forEach(function (g) { m[g] = (m[g] || 0) + 1; }); });
+    }
+  } else if (base && base.itens) {
+    base.itens.forEach(function (x) { if (!bate(x, d.k)) return; valores(d, x).forEach(function (v) { m[v] = (m[v] || 0) + 1; if (!nomes[v]) nomes[v] = d.nome ? d.nome(v, x) : v; }); });
+  }
+  sel(d.k).forEach(function (v) { if (!(v in m)) { m[v] = 0; nomes[v] = nomes[v] || (d.nome ? d.nome(v) : v); } });   // marcado continua aparecendo mesmo com 0
+  return Object.keys(m).map(function (v) { return [v, nomes[v] || v, m[v]]; })
+    .sort(function (a, b) { return b[2] - a[2] || String(a[1]).localeCompare(String(b[1]), 'pt-BR'); });
+}
+function listaMs(m) {
+  var d = FK[m.getAttribute('data-k')], s = sel(d.k), t = semAcento(m.querySelector('.msp>input').value.trim()), msl = m.querySelector('.msl'), topo = msl.scrollTop;
+  var semMapa = d.k === 'gest' && !mapaGest && (listas && (listas.managers || []).length > 1);
+  var vis = opcoes(d).filter(function (o) { return !t || semAcento(o[1] + ' ' + o[0]).indexOf(t) >= 0; }).slice(0, 300);
+  var todos = vis.length && vis.every(function (o) { return s.indexOf(o[0]) >= 0; });
+  msl.innerHTML = (semMapa ? '<div class="vz">' + F.esc(gestErro || 'Buscando no site os vendedores de cada gestor… (1–2 min na 1ª vez do dia)') + '</div>' : '') +
+    (vis.length ? '<label class="todos"><input type="checkbox" data-todos="1"' + (todos ? ' checked' : '') + '><span>Selecionar todos</span></label>' +
+      vis.map(function (o) { return '<label><input type="checkbox" value="' + F.esc(o[0]) + '"' + (s.indexOf(o[0]) >= 0 ? ' checked' : '') + '><span>' + F.esc(o[1]) + '</span>' + (semMapa ? '' : '<em>' + X.int(o[2]) + '</em>') + '</label>'; }).join('')
+      : '<div class="vz">' + (base ? 'Nada encontrado.' : 'Carregando…') + '</div>');
+  msl.scrollTop = topo;   // mantém a rolagem ao marcar
+  [].forEach.call(msl.querySelectorAll('input'), function (i) {
+    i.onchange = function () {
+      var atual = sel(d.k).slice();
+      if (i.getAttribute('data-todos')) vis.forEach(function (o) { var p = atual.indexOf(o[0]); if (i.checked && p < 0) atual.push(o[0]); if (!i.checked && p >= 0) atual.splice(p, 1); });
+      else { var p = atual.indexOf(i.value); if (i.checked && p < 0) atual.push(i.value); if (!i.checked && p >= 0) atual.splice(p, 1); }
+      if (atual.length) f.sel[d.k] = atual; else delete f.sel[d.k];
+      mudouFiltro(); listaMs(m);
+    };
+  });
+}
+/** Atualiza o texto dos botões, o contador e esconde Gestor/Vendedor quando só existe uma opção (login de vendedor). */
+function rotulos() {
+  [].forEach.call(document.querySelectorAll('#filtros .ms'), function (m) {
+    var d = FK[m.getAttribute('data-k')], s = sel(d.k), b = m.querySelector('.msb');
+    b.classList.toggle('on', s.length > 0);
+    var nome = function (v) { if (d.k === 'gest') return d.nome(v); if (d.nome) { var x = base && base.itens && base.itens.filter(function (x) { return valores(d, x).indexOf(v) >= 0; })[0]; return d.nome(v, x); } return v; };
+    b.textContent = !s.length ? 'Todos' : s.length === 1 ? nome(s[0]) : s.length + ' ' + d.pl + ' selecionados';
+    if (d.k === 'gest' || d.k === 'vend') {
+      var n = d.k === 'gest' ? ((listas && listas.managers) || []).length : (listas && listas.sellers ? listas.sellers.length : 2);
+      m.parentNode.hidden = n <= 1 && !s.length;
+    }
+  });
+  var fi = document.getElementById('fIni'), ff = document.getElementById('fFim');
+  if (fi) { fi.classList.toggle('on', !!f.ini); ff.classList.toggle('on', !!f.fim); }
+  var q = qtdFiltros(), c = document.getElementById('fcont');
+  if (c) { c.hidden = !q; c.textContent = q === 1 ? '1 filtro ativo' : q + ' filtros ativos'; }
+}
+document.addEventListener('click', function (ev) { if (!(ev.target.closest && ev.target.closest('.ms'))) fecharMs(); });
+document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') fecharMs(); });
+montarFiltros();
 document.getElementById('btVoltar').innerHTML = F.ic('seta');
 document.getElementById('btAt').innerHTML = F.ic('atualizar');
 document.getElementById('btVoltar').onclick = function () { try { App.voltar(); } catch (e) { history.back(); } };
-document.getElementById('btAt').onclick = function () { det = {}; lista = null; carregar(true); };
+document.getElementById('btAt').onclick = function () { det = {}; lista = null; entCont = {}; carregar(true); };
 window.temaMudou = function (t) { document.documentElement.setAttribute('data-tema', t); };
 F.topoSombra();
 desenhar(); carregar(false);
