@@ -22,12 +22,12 @@ const C = {
       else this.P.editar().put('hora', t).commit();
     } catch (e) { }
   },
-  /** "3.4" -> número da publicação (3.0 = 21, cada versão +1, 3.10 -> 4.0); número sozinho já é a publicação. */
+  /** "3.4" -> número da publicação (3.0 = 21, cada versão +1, 3.10 -> 4.0 … 8.10 = 86; depois 9.0 = 87 … 9.9, 10.0); número sozinho já é a publicação. */
   numeroPublicacao(v) {
     const s = String(v == null ? '' : v).trim(); if (!s) return 0;
     if (s.indexOf('.') < 0) return Math.floor(Number(s)) || 0;
     const p = s.split('.').map(Number); if (!(p[0] >= 3)) return 0;
-    return 21 + (p[0] - 3) * 11 + (p[1] || 0);
+    return p[0] >= 9 ? 87 + (p[0] - 9) * 10 + (p[1] || 0) : 21 + (p[0] - 3) * 11 + (p[1] || 0);
   },
   /** null = liberado; senão {tipo: todos|usuario|versao, mensagem}. */
   estado(email) {

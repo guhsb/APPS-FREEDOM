@@ -56,13 +56,13 @@ object Controle {
         return null
     }
 
-    /** "3.4" -> número da publicação (3.0 = 21, cada versão +1, 3.10 -> 4.0); um número sozinho já é a publicação. */
+    /** "3.4" -> número da publicação (3.0 = 21, cada versão +1, 3.10 -> 4.0 … 8.10 = 86; depois 9.0 = 87 … 9.9, 10.0); um número sozinho já é a publicação. */
     fun numeroPublicacao(v: Any?): Long {
         val s = (v ?: "").toString().trim()
         if (s.isEmpty() || s == "null") return 0L
         if (!s.contains('.')) return s.toDoubleOrNull()?.toLong() ?: 0L
         val p = s.split('.'); val maj = p[0].toLongOrNull() ?: return 0L; val min = p.getOrNull(1)?.toLongOrNull() ?: 0L
-        return if (maj < 3) 0L else 21 + (maj - 3) * 11 + min
+        return if (maj < 3) 0L else if (maj >= 9) 87 + (maj - 9) * 10 + min else 21 + (maj - 3) * 11 + min
     }
 
     /** Bloqueado: sai da conta e apaga tudo que o app guardou (login, números, avisos, fila sem internet). Devolve true se apagou algo. */

@@ -57,7 +57,7 @@ namespace Freedom
             return null;
         }
 
-        /// <summary>"3.4" -> número da publicação (3.0 = 21, cada versão +1, 3.10 -> 4.0); número sozinho já é a publicação.</summary>
+        /// <summary>"3.4" -> número da publicação (3.0 = 21, cada versão +1, 3.10 -> 4.0 … 8.10 = 86; depois 9.0 = 87 … 9.9, 10.0); número sozinho já é a publicação.</summary>
         public static long NumeroPublicacao(string s)
         {
             s = (s ?? "").Trim(); if (s.Length == 0) return 0;
@@ -65,7 +65,7 @@ namespace Freedom
             if (p.Length == 1) return double.TryParse(s, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out d) ? (long)d : 0;
             if (!long.TryParse(p[0], out maj) || maj < 3) return 0;
             long.TryParse(p[1], out min);
-            return 21 + (maj - 3) * 11 + min;
+            return maj >= 9 ? 87 + (maj - 9) * 10 + min : 21 + (maj - 3) * 11 + min;
         }
 
         /// <summary>Bloqueado e logado: apaga o que o app guardou (fila sem internet, avisos de meta). A tela sai da conta depois.</summary>
