@@ -88,6 +88,13 @@
 .hi:after{content:'';position:absolute;left:7.5px;top:23px;bottom:-9px;width:1px;background:var(--ln)}
 .hi:last-child:after{display:none}
 .hi.um:before{background:var(--azul)}.hi.oc:before{background:var(--rosa)}
+/* linha do tempo do pedido: feito (verde), agora (azul), ainda não (bolinha vazia) */
+.hi.ok:before{background:var(--verde)}
+.hi.pd:before{background:var(--sf);border:2px solid var(--ln2);width:6px;height:6px}
+.hi.pd b{color:var(--tx3);font-weight:500}
+.hi.tr{padding-left:30px;font-size:12.5px}.hi.tr:before{left:16px;top:12px;width:6px;height:6px}
+.hi b small{display:inline;font-weight:400;color:var(--tx3);font-size:12px}
+.tl{padding:4px 0 2px}
 .hi small{display:block;font-size:11.5px;color:var(--tx3)}
 .hi.oc b{color:var(--tx-rosa)}
 .prog{font-size:12px;color:var(--tx3);margin:-4px 2px 10px}
@@ -190,12 +197,15 @@ function carregarLista(mais) {
   }).catch(function (e) { if (lista && lista.k === k0 && !lista.it) lista.erro = e.message; else F.toast(e.message); }).then(function () { X.manter(desenhar); });
 }
 function abrir(k) {
-  ab[k] = !ab[k]; desenhar();
-  if (!ab[k] || det[k] || k.charAt(0) === 'v') return;
-  det[k] = 'c'; var r = {};
+  ab[k] = !ab[k];
+  var buscar = ab[k] && (!det[k] || det[k].erro) && k.charAt(0) !== 'v';   // site falhou da outra vez: tenta de novo
+  if (buscar) det[k] = 'c';   // marca antes de desenhar: mostra "Buscando…" e não uma linha do tempo sem as horas
+  desenhar();
+  if (!buscar) return;
+  var r = {};
   TR.get('/transport/deliveries/' + encodeURIComponent(k)).catch(function () { return null; })
     .then(function (p) { r.p = p; return TR.get('/transport/deliveries/' + encodeURIComponent(k) + '/history').catch(function () { return null; }); })
-    .then(function (h) { det[k] = { p: r.p, h: h }; X.manter(desenhar); });
+    .then(function (h) { det[k] = { p: r.p, h: h, erro: !r.p }; X.manter(desenhar); });
 }
 
 // ---------- contas no aparelho ----------
@@ -294,35 +304,52 @@ function linha(x) {
     '<span>' + (x.order_number ? 'Pedido ' + F.esc(x.order_number) : 'Venda ' + F.esc(x.sale_number)) + (nf(x) ? ' · NF ' + F.esc(nf(x)) : '') + (tr ? ' · ' + F.esc(tr) : '') + '</span>' +
     (l3 ? '<span>' + F.esc(l3) + '</span>' : '') + selo(x) + alertas + '</div><div class="v">' + dir + '</div></div>' + (ab[k] ? detalhe(x, k) : '') + '</div>';
 }
+/** Data/hora curta: "18/12 13:35" (só "18/12" quando o site manda só o dia). */
+function dhc(v) {
+  if (!v) return '';
+  v = String(v); if (v.length <= 10) return dm(v);
+  try { return new Date(v).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', ''); } catch (e) { return dm(v); }
+}
+function hm(v) { try { return new Date(v).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } }
+/** Bolinhas do pedido em ordem (lançado → impresso → separado → conferido → faturado → coletado → transportadora → entregue). */
+function linhaTempo(x, t) {
+  var p = t && t !== 'c' ? t.p || {} : {}, tl = p.timeline || {}, doc = (p.tracking_documents || [])[0] || {};
+  var hs = ((t && t.h && t.h.items) || []).slice().sort(function (a, b) { return String(a.occurred_at).localeCompare(String(b.occurred_at)); });
+  var col = tl.collected_at || x.tracking_collected_at || doc.collected_at, ent = tl.delivered_at || x.tracking_delivered_at || doc.delivered_at, prev = x.tracking_expected_at || doc.expected_at;
+  var tr = nomeTransp(x.carrier_name);
+  // [rótulo, quando, detalhe]; etapa começada e não terminada aparece como "Em …" com a hora do começo
+  var ps = [['Pedido lançado', tl.order_placed_at || x.order_date], ['Impresso', tl.printed_at]];
+  if (tl.separation_started_at && !tl.separation_finished_at) ps.push(['Em separação', tl.separation_started_at, 'começou']);
+  else ps.push(['Separado', tl.separation_finished_at, tl.separation_started_at ? 'de ' + hm(tl.separation_started_at) + ' a ' + hm(tl.separation_finished_at) : '']);
+  if (tl.conference_started_at && !tl.conference_finished_at) ps.push(['Em conferência', tl.conference_started_at, 'começou']);
+  else ps.push(['Conferido', tl.conference_finished_at, tl.conference_started_at ? 'de ' + hm(tl.conference_started_at) + ' a ' + hm(tl.conference_finished_at) : '']);
+  ps.push(['Faturado', tl.invoiced_at || x.invoice_date, nf(x) ? 'NF ' + nf(x) : '']);
+  ps.push(['Coletado' + (tr ? ' pela ' + tr : ''), col, '']);
+  var ultimo = -1; ps.forEach(function (e, i) { if (e[1]) ultimo = i; });
+  var semHora = t && t.erro ? 'site não respondeu' : 'sem registro da hora';
+  if (hs.length) ultimo = Math.max(ultimo, 6);   // a transportadora já mexeu: até a coleta está feito
+  var h = ps.map(function (e, i) {
+    var feito = !!e[1] || i < ultimo, cls = !feito ? 'pd' : i === ultimo && !hs.length && !ent ? 'um' : 'ok';
+    return '<div class="hi ' + cls + '"><b>' + F.esc(e[0]) + (e[2] ? ' <small>· ' + F.esc(e[2]) + '</small>' : '') + '</b><small>' + (e[1] ? dhc(e[1]) : feito ? semHora : '—') + '</small></div>';
+  }).join('');
+  // movimentações da transportadora, dentro da etapa de transporte
+  h += hs.map(function (e, i) {
+    var cls = e.active || e.kind === 'occurrence' ? 'oc' : i === hs.length - 1 && !ent ? 'um' : 'ok';
+    return '<div class="hi tr ' + cls + '"><b>' + F.esc(e.description || '—') + '</b><small>' + dhc(e.occurred_at) + (e.location ? ' · ' + F.esc(e.location) : '') + '</small></div>';
+  }).join('');
+  h += ent ? '<div class="hi ok"><b>Entregue</b><small>' + dhc(ent) + '</small></div>'
+    : '<div class="hi pd"><b>Entregue</b><small' + (atrasada(x) ? ' style="color:var(--tx-rosa)"' : '') + '>' + (prev ? 'previsão ' + dm(prev) + (atrasada(x) ? ' (passou)' : '') : '—') + '</small></div>';
+  return '<div class="tl">' + h + '</div>';
+}
 function detalhe(x, k) {
-  var t = det[k], p = t && t !== 'c' ? t.p || {} : {}, docs = p.tracking_documents || [], doc = docs[0] || {};
-  var col = x.tracking_collected_at || doc.collected_at, ent = x.tracking_delivered_at || doc.delivered_at, prev = x.tracking_expected_at || doc.expected_at;
-  var h = '<div class="det"><div class="dt">' +
-    '<div>Lançado<b>' + dm(x.order_date) + '</b></div>' +
-    '<div>Faturado<b>' + dm(x.invoice_date) + '</b></div>' +
-    '<div>Previsão<b' + (atrasada(x) ? ' class="atr"' : '') + '>' + dm(prev) + '</b></div>' +
-    '<div>Entrega<b' + (ent ? ' class="ok"' : '') + '>' + dm(ent) + '</b></div></div>';
-  var inf = [];
-  if (x.internal_stage && !TR.faturado(x)) inf.push('Etapa <b>' + F.esc(ETAPA[x.internal_stage] || x.internal_stage) + '</b>' + (x.internal_stage_at ? ' em ' + X.dh(x.internal_stage_at) : ''));
-  else if (x.internal_stage === 'conferred' && x.internal_stage_at) inf.push('Conferido em ' + X.dh(x.internal_stage_at));
-  if (col) inf.push('Coleta <b>' + dm(col) + '</b>');
+  var t = det[k], inf = [];
   if (x.tracking_shared && x.tracking_main_invoice_number) inf.push('Vai junto com a <b>NF ' + F.esc(String(Number(x.tracking_main_invoice_number))) + '</b>');
   if (x.seller_commercial_name || x.seller_name) inf.push('Vendedor <b>' + F.esc(x.seller_commercial_name || x.seller_name) + '</b>');
   if (x.network_name) inf.push('Rede <b>' + F.esc(x.network_name) + '</b>');
   if (x.customer_city) inf.push(F.esc(x.customer_city) + (x.customer_uf ? '/' + F.esc(x.customer_uf) : ''));
-  if (doc.last_movement) inf.push('Último retorno: <b>' + F.esc(doc.last_movement) + '</b>');
-  if (inf.length) h += '<div class="inf">' + inf.join(' · ') + '</div>';
-  if (k.charAt(0) === 'v') h += '<div class="vazio2">Nota sem pedido: o histórico fica só no site.</div>';
-  else if (!x.carrier_code) h += '<div class="vazio2">Ainda sem transportadora.</div>';
-  else if (t === 'c') h += X.carregando('Buscando o histórico…');
-  else {
-    var hs = (t && t.h && t.h.items) || [];
-    if (!hs.length) h += '<div class="vazio2">A transportadora ainda não mandou movimentação.</div>';
-    else h += hs.slice().reverse().map(function (e, i) {
-      var cls = e.active || e.kind === 'occurrence' ? 'oc' : i === 0 ? 'um' : '';
-      return '<div class="hi ' + cls + '"><b>' + F.esc(e.description || '—') + '</b><small>' + X.dh(e.occurred_at) + (e.location ? ' · ' + F.esc(e.location) : '') + '</small></div>';
-    }).join('');
-  }
+  var h = '<div class="det">' + (inf.length ? '<div class="inf">' + inf.join(' · ') + '</div>' : '');
+  if (t === 'c') h += X.carregando('Buscando o andamento do pedido…');
+  else h += (t && t.erro ? '<div class="vazio2">O site não respondeu agora; as horas de cada etapa aparecem quando ele voltar. Feche e toque no pedido de novo.</div>' : '') + linhaTempo(x, t) + (k.charAt(0) === 'v' ? '<div class="vazio2">Nota sem pedido: as etapas do pedido e o histórico ficam só no site.</div>' : '');
   return h + '</div>';
 }
 function num(id) { var n = numero(id); return n == null ? '…' : X.int(n); }
