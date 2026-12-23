@@ -23,10 +23,12 @@
   var marca = null, visor = window.fecharVisor;
   window.fecharVisor = function () { if (cx.classList.contains('on')) { abrir(false); return true; } return visor ? visor.apply(this, arguments) : false; };
   new MutationObserver(function () { if (marca && !marca.isConnected) { marca = null; abrir(false); } }).observe(document.body, { childList: true });
+  // e-mail do login: vai junto com a pergunta sem resposta (o chat avisa a pessoa)
+  function quem() { try { return JSON.parse(App.dadosPainel('')).email || ''; } catch (e) { return ''; } }
   function abrir(sim) {
     if (sim && !marca && !document.getElementById('mfundo')) { marca = document.createElement('i'); marca.id = 'mfundo'; marca.style.cssText = 'display:none!important'; document.body.appendChild(marca); }
     if (!sim && marca) { var m = marca; marca = null; m.remove(); }
-    if (sim && !cx.firstChild) cx.innerHTML = '<iframe src="ajuda.html?app=1" title="Chat de ajuda"></iframe>';
+    if (sim && !cx.firstChild) cx.innerHTML = '<iframe src="ajuda.html?app=1&quem=' + encodeURIComponent(quem()) + '" title="Chat de ajuda"></iframe>';
     cx.classList.toggle('on', sim); document.body.style.overflow = sim && innerWidth <= 600 ? 'hidden' : ''; bt.innerHTML = sim ? XIS : CHAT; bt.setAttribute('aria-expanded', sim);
     if (sim) lugar(null); else { lugar(guardado()); bt.focus(); }
   }
