@@ -14,6 +14,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Freedom IA (chave que só grava as perguntas; fica nos Secrets)
+        shell: bash
+        env:
+          AJUDA_CHAVE: ${{ secrets.AJUDA_CHAVE }}
+        run: |
+          if [ -z "$AJUDA_CHAVE" ]; then echo "::warning::Sem AJUDA_CHAVE: as perguntas ficam só no aparelho"; fi
+          printf "window.AJUDA_CHAVE='%s';" "$AJUDA_CHAVE" > comum/src/main/assets/ajuda-chave.js
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -88,6 +96,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Freedom IA (chave que só grava as perguntas; fica nos Secrets)
+        shell: bash
+        env:
+          AJUDA_CHAVE: ${{ secrets.AJUDA_CHAVE }}
+        run: |
+          if [ -z "$AJUDA_CHAVE" ]; then echo "::warning::Sem AJUDA_CHAVE: as perguntas ficam só no aparelho"; fi
+          printf "window.AJUDA_CHAVE='%s';" "$AJUDA_CHAVE" > comum/src/main/assets/ajuda-chave.js
+
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
@@ -133,6 +149,14 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+
+      - name: Freedom IA (chave que só grava as perguntas; fica nos Secrets)
+        shell: bash
+        env:
+          AJUDA_CHAVE: ${{ secrets.AJUDA_CHAVE }}
+        run: |
+          if [ -z "$AJUDA_CHAVE" ]; then echo "::warning::Sem AJUDA_CHAVE: as perguntas ficam só no aparelho"; fi
+          printf "window.AJUDA_CHAVE='%s';" "$AJUDA_CHAVE" > comum/src/main/assets/ajuda-chave.js
 
       - uses: actions/setup-node@v4
         with:

@@ -8,3 +8,5 @@ local.properties
 *.keystore
 *.jks
 *.b64
+# chave das perguntas da Freedom IA: criada só na montagem
+ajuda-chave.js
