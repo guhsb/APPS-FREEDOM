@@ -676,3 +676,10 @@ F.aoColarImagem = function (fn, todos) {
     setTimeout(function () { girando = false; el.classList.remove('gira'); pos(0, true); }, 900);
   }, { passive: true });
 })();
+
+// Freedom IA: bolinha de ajuda no canto (bolha.js decide em quais telas aparece; o chat é ajuda.html)
+(function () {
+  if (window.top !== window) return;
+  function por() { var s = document.createElement('script'); s.src = 'bolha.js'; document.body.appendChild(s); }
+  if (document.body && document.readyState !== 'loading') por(); else document.addEventListener('DOMContentLoaded', por);
+})();
